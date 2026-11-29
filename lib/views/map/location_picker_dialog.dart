@@ -73,6 +73,14 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
                       options: MapOptions(
                         initialCenter: _selectedPoint,
                         initialZoom: 15.0,
+                        minZoom: 5.0,
+                        maxZoom: 18.0,
+                        cameraConstraint: CameraConstraint.contain(
+                          bounds: LatLngBounds(
+                            const LatLng(-85.0, -180.0),
+                            const LatLng(85.0, 180.0),
+                          ),
+                        ),
                         onTap: (tapPosition, point) {
                           setState(() {
                             _selectedPoint = point;
@@ -83,6 +91,7 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
                         TileLayer(
                           urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                           userAgentPackageName: 'com.purnaseduh.app',
+                          panBuffer: 1,
                         ),
                         MarkerLayer(
                           markers: [
