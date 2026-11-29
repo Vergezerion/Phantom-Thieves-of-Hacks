@@ -14,6 +14,8 @@ class PickupRequestModel {
   final String notes;
   final PickupStatus status;
   final DateTime createdAt;
+  final String? subscriptionId;
+  final double? actualQuantityKg;
 
   PickupRequestModel({
     required this.id,
@@ -29,7 +31,11 @@ class PickupRequestModel {
     this.notes = '',
     this.status = PickupStatus.pending,
     DateTime? createdAt,
+    this.subscriptionId,
+    this.actualQuantityKg,
   }) : createdAt = createdAt ?? DateTime.now();
+
+  double get effectiveQuantityKg => actualQuantityKg ?? quantityKg;
 
   PickupRequestModel copyWith({
     String? id,
@@ -45,6 +51,8 @@ class PickupRequestModel {
     String? notes,
     PickupStatus? status,
     DateTime? createdAt,
+    String? subscriptionId,
+    double? actualQuantityKg,
   }) {
     return PickupRequestModel(
       id: id ?? this.id,
@@ -60,6 +68,8 @@ class PickupRequestModel {
       notes: notes ?? this.notes,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
+      subscriptionId: subscriptionId ?? this.subscriptionId,
+      actualQuantityKg: actualQuantityKg ?? this.actualQuantityKg,
     );
   }
 
@@ -78,6 +88,8 @@ class PickupRequestModel {
       'notes': notes,
       'status': status.name,
       'createdAt': createdAt.toIso8601String(),
+      'subscriptionId': subscriptionId,
+      'actualQuantityKg': actualQuantityKg,
     };
   }
 
@@ -110,6 +122,8 @@ class PickupRequestModel {
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt']) ?? DateTime.now()
           : DateTime.now(),
+      subscriptionId: json['subscriptionId'],
+      actualQuantityKg: (json['actualQuantityKg'] as num?)?.toDouble(),
     );
   }
 }

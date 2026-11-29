@@ -72,3 +72,38 @@ extension PickupStatusExtension on PickupStatus {
     }
   }
 }
+
+enum SubscriptionFrequency {
+  daily,
+  everyTwoDays,
+  weekly,
+  biweekly,
+}
+
+extension SubscriptionFrequencyExtension on SubscriptionFrequency {
+  String get label {
+    switch (this) {
+      case SubscriptionFrequency.daily:
+        return 'Setiap Hari';
+      case SubscriptionFrequency.everyTwoDays:
+        return 'Setiap 2 Hari';
+      case SubscriptionFrequency.weekly:
+        return 'Mingguan (7 Hari)';
+      case SubscriptionFrequency.biweekly:
+        return '2 Minggu Sekali';
+    }
+  }
+
+  int get intervalDays {
+    switch (this) {
+      case SubscriptionFrequency.daily:
+        return 1;
+      case SubscriptionFrequency.everyTwoDays:
+        return 2;
+      case SubscriptionFrequency.weekly:
+        return 7;
+      case SubscriptionFrequency.biweekly:
+        return 14;
+    }
+  }
+}
