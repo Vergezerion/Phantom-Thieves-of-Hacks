@@ -109,7 +109,9 @@ class CafeListView extends StatelessWidget {
                       child: Text('Gratis Dahulu', style: TextStyle(fontSize: 13)),
                     ),
                   ],
-                  onChanged: cafeProvider.setSortOption,
+                  onChanged: (value) {
+                    if (value != null) cafeProvider.setSortOption(value);
+                  },
                 ),
               ),
               const SizedBox(width: 8),
