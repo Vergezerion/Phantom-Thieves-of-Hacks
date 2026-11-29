@@ -44,146 +44,16 @@ class CafeListView extends StatelessWidget {
       ),
       body: Column(
         children: [
-          // Filter & Search Header
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            color: Colors.white,
-            child: Column(
-              children: [
-                // Search field
-                TextField(
-                  onChanged: (val) => cafeProvider.setSearchQuery(val),
-                  decoration: InputDecoration(
-                    hintText: 'Cari cafe atau area...',
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                // Sort Dropdown & Toggle Filters
-                Row(
-                  children: [
-                    // Sort
-                    Expanded(
-                      child: DropdownButtonFormField<CafeSortOption>(
-                        value: cafeProvider.sortOption,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: 'Urutkan',
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: CafeSortOption.nearest,
-                            child: Text('Terdekat (GPS)', style: TextStyle(fontSize: 13)),
-                          ),
-                          DropdownMenuItem(
-                            value: CafeSortOption.mostStock,
-                            child: Text('Stok Terbanyak', style: TextStyle(fontSize: 13)),
-                          ),
-                          DropdownMenuItem(
-                            value: CafeSortOption.freeFirst,
-                            child: Text('Gratis Dahulu', style: TextStyle(fontSize: 13)),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) cafeProvider.setSortOption(val);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Filter Stock Only
-                    FilterChip(
-                      label: const Text('Ada Stok', style: TextStyle(fontSize: 12)),
-                      selected: cafeProvider.onlyHasStock,
-                      onSelected: (val) => cafeProvider.toggleOnlyHasStock(val),
-                      selectedColor: AppTheme.primaryGreen.withOpacity(0.15),
-                      checkmarkColor: AppTheme.primaryGreen,
-                    ),
-                    const SizedBox(width: 6),
-
-                    // Filter Free Only
-                    FilterChip(
-                      label: const Text('Gratis', style: TextStyle(fontSize: 12)),
-                      selected: cafeProvider.onlyFree,
-                      onSelected: (val) => cafeProvider.toggleOnlyFree(val),
-                      selectedColor: Colors.green.shade100,
-                      checkmarkColor: Colors.green.shade800,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // Total Count bar
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: Colors.grey.shade100,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Menampilkan ${cafes.length} cafe (${maxRadius == 0 ? "Semua Radius" : "Radius < ${maxRadius.toInt()} km"})',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                ),
-                Text(
-                  'GPS: ${userLoc.latitude.toStringAsFixed(3)}, ${userLoc.longitude.toStringAsFixed(3)}',
-                  style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                ),
-              ],
-            ),
-          ),
-
-          // List View
+          _buildFilterAndSearchHeader(context, cafeProvider),
+          _buildTotalCountBar(cafes.length, maxRadius, userLoc),
           Expanded(
             child: cafes.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.store_mall_directory_outlined, size: 54, color: Colors.grey),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Tidak ada cafe yang sesuai kriteria',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Coba perbesar radius pencarian atau ubah kata kunci.',
-                          style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () {
-                            locationProvider.setSearchRadius(0);
-                            cafeProvider.setSearchQuery('');
-                            cafeProvider.toggleOnlyHasStock(false);
-                            cafeProvider.toggleOnlyFree(false);
-                          },
-                          child: const Text('Reset Filter & Tampilkan Semua'),
-                        ),
-                      ],
-                    ),
-                  )
+                ? _buildEmptyState(locationProvider, cafeProvider)
                 : ListView.builder(
                     padding: const EdgeInsets.all(12),
                     itemCount: cafes.length,
-                    itemBuilder: (context, index) {
-                      final cafe = cafes[index];
-                      return _buildCafeListItem(context, cafe: cafe, userLoc: userLoc);
-                    },
+                    itemBuilder: (context, index) =>
+                        _buildCafeListItem(context, cafes[index], userLoc),
                   ),
           ),
         ],
@@ -191,11 +61,129 @@ class CafeListView extends StatelessWidget {
     );
   }
 
-  Widget _buildCafeListItem(
-    BuildContext context, {
-    required CafeModel cafe,
-    required LatLng userLoc,
-  }) {
+  Widget _buildFilterAndSearchHeader(BuildContext context, CafeProvider cafeProvider) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      color: Colors.white,
+      child: Column(
+        children: [
+          TextField(
+            onChanged: cafeProvider.setSearchQuery,
+            decoration: const InputDecoration(
+              hintText: 'Cari cafe atau area...',
+              prefixIcon: Icon(Icons.search, size: 20),
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(10)),
+                borderSide: BorderSide(color: Color(0xFF9E9E9E)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<CafeSortOption>(
+                  value: cafeProvider.sortOption,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Urutkan',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(8)),
+                    ),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: CafeSortOption.nearest,
+                      child: Text('Terdekat (GPS)', style: TextStyle(fontSize: 13)),
+                    ),
+                    DropdownMenuItem(
+                      value: CafeSortOption.mostStock,
+                      child: Text('Stok Terbanyak', style: TextStyle(fontSize: 13)),
+                    ),
+                    DropdownMenuItem(
+                      value: CafeSortOption.freeFirst,
+                      child: Text('Gratis Dahulu', style: TextStyle(fontSize: 13)),
+                    ),
+                  ],
+                  onChanged: cafeProvider.setSortOption,
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                label: const Text('Ada Stok', style: TextStyle(fontSize: 12)),
+                selected: cafeProvider.onlyHasStock,
+                onSelected: cafeProvider.toggleOnlyHasStock,
+                selectedColor: AppTheme.primaryGreen.withOpacity(0.15),
+                checkmarkColor: AppTheme.primaryGreen,
+              ),
+              const SizedBox(width: 6),
+              FilterChip(
+                label: const Text('Gratis', style: TextStyle(fontSize: 12)),
+                selected: cafeProvider.onlyFree,
+                onSelected: cafeProvider.toggleOnlyFree,
+                selectedColor: Colors.green.shade100,
+                checkmarkColor: Colors.green.shade800,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTotalCountBar(int cafeCount, double maxRadius, LatLng userLoc) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      color: Colors.grey.shade100,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            'Menampilkan $cafeCount cafe '
+            '(${maxRadius == 0 ? "Semua Radius" : "Radius < ${maxRadius.toInt()} km"})',
+            style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+          ),
+          Text(
+            'GPS: ${userLoc.latitude.toStringAsFixed(3)}, ${userLoc.longitude.toStringAsFixed(3)}',
+            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(LocationProvider locationProvider, CafeProvider cafeProvider) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.store_mall_directory_outlined, size: 54, color: Colors.grey),
+          const SizedBox(height: 12),
+          const Text('Tidak ada cafe yang sesuai kriteria',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 6),
+          const Text('Coba perbesar radius pencarian atau ubah kata kunci.',
+              style: TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            onPressed: () {
+              locationProvider.setSearchRadius(0);
+              cafeProvider.setSearchQuery('');
+              cafeProvider.toggleOnlyHasStock(false);
+              cafeProvider.toggleOnlyFree(false);
+            },
+            child: const Text('Reset Filter & Tampilkan Semua'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCafeListItem(BuildContext context, CafeModel cafe, LatLng userLoc) {
     final distKm = cafe.distanceTo(userLoc);
 
     return Card(
@@ -205,9 +193,7 @@ class CafeListView extends StatelessWidget {
         onTap: () {
           Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (_) => CafeDetailView(cafeId: cafe.id),
-            ),
+            MaterialPageRoute(builder: (_) => CafeDetailView(cafeId: cafe.id)),
           );
         },
         child: Padding(
@@ -215,33 +201,24 @@ class CafeListView extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Thumbnail
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Container(
+                child: SizedBox(
                   width: 72,
                   height: 72,
-                  color: AppTheme.surfaceGreen,
-                  child: cafe.imageUrl.isNotEmpty
-                      ? Image.network(
-                          cafe.imageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const Icon(
-                            Icons.coffee_rounded,
-                            size: 36,
-                            color: AppTheme.primaryGreen,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.coffee_rounded,
-                          size: 36,
-                          color: AppTheme.primaryGreen,
-                        ),
+                  child: ColoredBox(
+                    color: AppTheme.surfaceGreen,
+                    child: cafe.imageUrl.isNotEmpty
+                        ? Image.network(
+                            cafe.imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(Icons.coffee_rounded, size: 36, color: AppTheme.primaryGreen),
+                          )
+                        : const Icon(Icons.coffee_rounded, size: 36, color: AppTheme.primaryGreen),
+                  ),
                 ),
               ),
               const SizedBox(width: 14),
-
-              // Details
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -251,46 +228,29 @@ class CafeListView extends StatelessWidget {
                         Expanded(
                           child: Text(
                             cafe.name,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.textDark,
-                            ),
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textDark),
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.amber.shade100,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Row(
+                        _buildBadge(
+                          Colors.amber.shade100,
+                          Row(
                             children: [
                               const Icon(Icons.star, size: 12, color: Colors.amber),
                               const SizedBox(width: 2),
-                              Text(
-                                cafe.rating.toString(),
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                              ),
+                              Text(cafe.rating.toString(), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                             ],
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
-
-                    // Distance and Address
                     Row(
                       children: [
                         const Icon(Icons.near_me_outlined, size: 13, color: AppTheme.primaryGreen),
                         const SizedBox(width: 3),
                         Text(
                           GeoDistanceUtil.formatDistance(distKm),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.primaryGreen,
-                          ),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.primaryGreen),
                         ),
                         const Text(' • ', style: TextStyle(color: Colors.grey)),
                         Expanded(
@@ -304,21 +264,13 @@ class CafeListView extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 8),
-
-                    // Stock, condition, price badges
                     Wrap(
                       spacing: 6,
                       runSpacing: 4,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: cafe.hasStock
-                                ? AppTheme.primaryGreen.withOpacity(0.12)
-                                : Colors.red.shade50,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
+                        _buildBadge(
+                          cafe.hasStock ? AppTheme.primaryGreen.withOpacity(0.12) : Colors.red.shade50,
+                          Text(
                             cafe.hasStock ? '${cafe.availableStockKg} kg' : 'Habis',
                             style: TextStyle(
                               fontSize: 11,
@@ -327,24 +279,13 @@ class CafeListView extends StatelessWidget {
                             ),
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            cafe.condition.label,
-                            style: const TextStyle(fontSize: 11, color: AppTheme.textDark),
-                          ),
+                        _buildBadge(
+                          Colors.grey.shade100,
+                          Text(cafe.condition.label, style: const TextStyle(fontSize: 11, color: AppTheme.textDark)),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: cafe.isFree ? Colors.green.shade50 : Colors.amber.shade50,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
+                        _buildBadge(
+                          cafe.isFree ? Colors.green.shade50 : Colors.amber.shade50,
+                          Text(
                             CurrencyFormatter.formatPrice(cafe.pricePerKg),
                             style: TextStyle(
                               fontSize: 11,
@@ -362,6 +303,15 @@ class CafeListView extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  // ponytail: single small helper to remove repeated Container+BorderDecoration badge noise.
+  Widget _buildBadge(Color backgroundColor, Widget child) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(color: backgroundColor, borderRadius: BorderRadius.circular(6)),
+      child: child,
     );
   }
 }
