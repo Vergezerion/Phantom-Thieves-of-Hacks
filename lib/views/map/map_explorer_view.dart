@@ -59,29 +59,21 @@ class _MapExplorerViewState extends State<MapExplorerView> {
             options: MapOptions(
               initialCenter: userLoc,
               initialZoom: 14.0,
-              minZoom: 4.0,
+              minZoom: 5.0,
               maxZoom: 18.0,
+              cameraConstraint: CameraConstraint.contain(
+                bounds: LatLngBounds(
+                  const LatLng(-85.0, -180.0),
+                  const LatLng(85.0, 180.0),
+                ),
+              ),
             ),
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'com.purnaseduh.app',
+                panBuffer: 1,
               ),
-
-              // Radius circle around user GPS
-              if (maxRadius > 0)
-                CircleLayer(
-                  circles: [
-                    CircleMarker(
-                      point: userLoc,
-                      radius: maxRadius * 1000, // in meters
-                      useRadiusInMeter: true,
-                      color: AppTheme.primaryGreen.withOpacity(0.08),
-                      borderColor: AppTheme.primaryGreen.withOpacity(0.4),
-                      borderStrokeWidth: 1.5,
-                    ),
-                  ],
-                ),
 
               // Markers: User GPS + Cafes
               MarkerLayer(
