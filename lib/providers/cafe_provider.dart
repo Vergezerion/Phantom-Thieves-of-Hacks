@@ -148,4 +148,12 @@ class CafeProvider extends ChangeNotifier {
   CafeModel? getCafeById(String id) {
     return _repo.getCafeById(id);
   }
+
+  void refreshFromRepo() {
+    _allCafes = _repo.getAllCafes();
+    if (_selectedCafe != null) {
+      _selectedCafe = _repo.getCafeById(_selectedCafe!.id);
+    }
+    notifyListeners();
+  }
 }
