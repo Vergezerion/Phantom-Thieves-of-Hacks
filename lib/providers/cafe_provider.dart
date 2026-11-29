@@ -1,0 +1,151 @@
+import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
+import '../core/constants/app_constants.dart';
+import '../models/cafe_model.dart';
+import '../services/cafe_repository.dart';
+
+enum CafeSortOption {
+  nearest,
+  mostStock,
+  freeFirst,
+}
+
+class CafeProvider extends ChangeNotifier {
+  final CafeRepository _repo = CafeRepository();
+
+  List<CafeModel> _allCafes = [];
+  bool _isLoading = true;
+  String _searchQuery = '';
+  CafeSortOption _sortOption = CafeSortOption.nearest;
+  bool _onlyHasStock = false;
+  bool _onlyFree = false;
+  CafeModel? _selectedCafe;
+
+  List<CafeModel> get allCafes => _allCafes;
+  bool get isLoading => _isLoading;
+  String get searchQuery => _searchQuery;
+  CafeSortOption get sortOption => _sortOption;
+  bool get onlyHasStock => _onlyHasStock;
+  bool get onlyFree => _onlyFree;
+  CafeModel? get selectedCafe => _selectedCafe;
+
+  CafeProvider() {
+    loadCafes();
+  }
+
+  Future<void> loadCafes() async {
+    _isLoading = true;
+    notifyListeners();
+
+    await _repo.init();
+    _allCafes = _repo.getAllCafes();
+    if (_allCafes.isNotEmpty && _selectedCafe == null) {
+      _selectedCafe = _allCafes.first;
+    }
+
+    _isLoading = false;
+    notifyListeners();
+  }
+
+  void selectCafe(CafeModel cafe) {
+    _selectedCafe = cafe;
+    notifyListeners();
+  }
+
+  void setSearchQuery(String query) {
+    _searchQuery = query;
+    notifyListeners();
+  }
+
+  void setSortOption(CafeSortOption option) {
+    _sortOption = option;
+    notifyListeners();
+  }
+
+  void toggleOnlyHasStock(bool value) {
+    _onlyHasStock = value;
+    notifyListeners();
+  }
+
+  void toggleOnlyFree(bool value) {
+    _onlyFree = value;
+    notifyListeners();
+  }
+
+  /// Get filtered & sorted cafes according to user's GPS location and radius
+  List<CafeModel> getFilteredCafes({
+    required LatLng userLocation,
+    required double maxRadiusKm,
+  }) {
+    var filtered = _allCafes.where((cafe) {
+      // Radius filter: maxRadiusKm <= 0 means all distances
+      if (maxRadiusKm > 0) {
+        final dist = cafe.distanceTo(userLocation);
+        if (dist > maxRadiusKm) return false;
+      }
+
+      // Stock filter
+      if (_onlyHasStock && !cafe.hasStock) return false;
+
+      // Free filter
+      if (_onlyFree && !cafe.isFree) return false;
+
+      // Search query filter
+      if (_searchQuery.trim().isNotEmpty) {
+        final q = _searchQuery.toLowerCase();
+        final matchName = cafe.name.toLowerCase().contains(q);
+        final matchAddress = cafe.address.toLowerCase().contains(q);
+        final matchDesc = cafe.description.toLowerCase().contains(q);
+        if (!matchName && !matchAddress && !matchDesc) return false;
+      }
+
+      return true;
+    }).toList();
+
+    // Sorting
+    switch (_sortOption) {
+      case CafeSortOption.nearest:
+        filtered.sort((a, b) =>
+            a.distanceTo(userLocation).compareTo(b.distanceTo(userLocation)));
+        break;
+      case CafeSortOption.mostStock:
+        filtered.sort((a, b) => b.availableStockKg.compareTo(a.availableStockKg));
+        break;
+      case CafeSortOption.freeFirst:
+        filtered.sort((a, b) => a.pricePerKg.compareTo(b.pricePerKg));
+        break;
+    }
+
+    return filtered;
+  }
+
+  Future<void> registerCafe(CafeModel newCafe) async {
+    await _repo.addCafe(newCafe);
+    _allCafes = _repo.getAllCafes();
+    _selectedCafe = newCafe;
+    notifyListeners();
+  }
+
+  Future<void> updateCafeStock({
+    required String cafeId,
+    required double newStockKg,
+    required CoffeeGroundCondition condition,
+    required double pricePerKg,
+  }) async {
+    await _repo.updateCafeStock(
+      cafeId: cafeId,
+      newStockKg: newStockKg,
+      condition: condition,
+      pricePerKg: pricePerKg,
+    );
+    _allCafes = _repo.getAllCafes();
+    if (_selectedCafe?.id == cafeId) {
+      _selectedCafe = _repo.getCafeById(cafeId);
+    }
+    notifyListeners();
+  }
+
+  CafeModel? getCafeById(String id) {
+    return _repo.getCafeById(id);
+  }
+}
