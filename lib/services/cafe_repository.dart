@@ -11,6 +11,7 @@ class CafeRepository {
   static const String _cafesKey = 'purnaseduh_cafes_v2';
   static const String _pickupsKey = 'purnaseduh_pickups_v2';
   static const String _subscriptionsKey = 'purnaseduh_subscriptions_v2';
+  static const String _favoritesKey = 'purnaseduh_favorites_v1';
 
   static final CafeRepository _instance = CafeRepository._internal();
   factory CafeRepository() => _instance;
@@ -19,6 +20,7 @@ class CafeRepository {
   List<CafeModel> _cafes = [];
   List<PickupRequestModel> _pickups = [];
   List<PickupSubscriptionModel> _subscriptions = [];
+  Map<String, List<String>> _favoritesByUser = {};
   bool _initialized = false;
 
   Future<void> init() async {
@@ -29,6 +31,7 @@ class CafeRepository {
       final cafesJson = prefs.getString(_cafesKey);
       final pickupsJson = prefs.getString(_pickupsKey);
       final subscriptionsJson = prefs.getString(_subscriptionsKey);
+      final favoritesJson = prefs.getString(_favoritesKey);
 
       if (cafesJson != null) {
         final List<dynamic> decoded = jsonDecode(cafesJson);
@@ -52,12 +55,23 @@ class CafeRepository {
             decoded.map((e) => PickupSubscriptionModel.fromJson(e)).toList();
       }
 
+      if (favoritesJson != null) {
+        final Map<String, dynamic> decoded = jsonDecode(favoritesJson);
+        _favoritesByUser = decoded.map(
+          (k, v) => MapEntry(
+            k,
+            (v as List<dynamic>).map((e) => e.toString()).toList(),
+          ),
+        );
+      }
+
       _initialized = true;
     } catch (e) {
       debugPrint('Error initializing CafeRepository: $e');
       _cafes = MockDataService.getInitialCafes();
       _pickups = MockDataService.getInitialPickupRequests();
       _subscriptions = [];
+      _favoritesByUser = {};
       _initialized = true;
     }
   }
@@ -90,6 +104,45 @@ class CafeRepository {
     } catch (e) {
       debugPrint('Error saving subscriptions to prefs: $e');
     }
+  }
+
+  Future<void> _saveFavoritesToPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_favoritesKey, jsonEncode(_favoritesByUser));
+    } catch (e) {
+      debugPrint('Error saving favorites to prefs: $e');
+    }
+  }
+
+  // --- Favorite Cafes CRUD ---
+  List<String> getFavoriteCafeIds({String userId = 'user-pemupuk-001'}) {
+    final key = userId.trim().isEmpty ? 'user-pemupuk-001' : userId;
+    return List.unmodifiable(_favoritesByUser[key] ?? const []);
+  }
+
+  bool isFavoriteCafe(String cafeId, {String userId = 'user-pemupuk-001'}) {
+    final key = userId.trim().isEmpty ? 'user-pemupuk-001' : userId;
+    return (_favoritesByUser[key] ?? const []).contains(cafeId);
+  }
+
+  Future<bool> toggleFavoriteCafe(
+    String cafeId, {
+    String userId = 'user-pemupuk-001',
+  }) async {
+    final key = userId.trim().isEmpty ? 'user-pemupuk-001' : userId;
+    final list = List<String>.from(_favoritesByUser[key] ?? const []);
+    final bool nowFavorite;
+    if (list.contains(cafeId)) {
+      list.remove(cafeId);
+      nowFavorite = false;
+    } else {
+      list.add(cafeId);
+      nowFavorite = true;
+    }
+    _favoritesByUser[key] = list;
+    await _saveFavoritesToPrefs();
+    return nowFavorite;
   }
 
   // --- Cafe CRUD ---
