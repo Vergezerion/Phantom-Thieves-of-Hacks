@@ -126,6 +126,15 @@ class CafeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateCafeDetails(CafeModel updatedCafe) async {
+    await _repo.updateCafe(updatedCafe);
+    _allCafes = _repo.getAllCafes();
+    if (_selectedCafe?.id == updatedCafe.id) {
+      _selectedCafe = _repo.getCafeById(updatedCafe.id);
+    }
+    notifyListeners();
+  }
+
   Future<void> updateCafeStock({
     required String cafeId,
     required double newStockKg,

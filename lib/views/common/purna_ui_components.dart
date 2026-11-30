@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../core/constants/app_theme.dart';
 
 /// Header utama PurnaSeduh sesuai Figma (`P01`, `C01`, `A01`, dll.)
@@ -8,12 +9,7 @@ class PurnaHeader extends StatelessWidget {
   final VoidCallback? onRoleTap;
   final Widget? trailing;
 
-  const PurnaHeader({
-    super.key,
-    this.roleLabel,
-    this.onRoleTap,
-    this.trailing,
-  });
+  const PurnaHeader({super.key, this.roleLabel, this.onRoleTap, this.trailing});
 
   @override
   Widget build(BuildContext context) {
@@ -23,10 +19,7 @@ class PurnaHeader extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Text(
-            'PurnaSeduh',
-            style: AppTheme.brandLogo(fontSize: 20),
-          ),
+          Text('PurnaSeduh', style: AppTheme.brandLogo(fontSize: 20)),
           if (trailing != null)
             trailing!
           else if (roleLabel != null)
@@ -51,14 +44,6 @@ class PurnaHeader extends StatelessWidget {
                         color: AppTheme.primaryBrown,
                       ),
                     ),
-                    if (onRoleTap != null) ...[
-                      const SizedBox(width: 4),
-                      const Icon(
-                        Icons.swap_horiz_rounded,
-                        size: 14,
-                        color: AppTheme.primaryBrown,
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -342,12 +327,14 @@ class PurnaSelectableChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bgColor = isSelected
-        ? (useGoldFillWhenSelected ? AppTheme.accentGold : AppTheme.accentGoldBg)
+        ? (useGoldFillWhenSelected
+              ? AppTheme.accentGold
+              : AppTheme.accentGoldBg)
         : AppTheme.surfaceCard;
     final borderColor = isSelected
         ? (useGoldFillWhenSelected
-            ? AppTheme.accentGold
-            : AppTheme.accentGoldBorder)
+              ? AppTheme.accentGold
+              : AppTheme.accentGoldBorder)
         : AppTheme.borderSubtle;
 
     return GestureDetector(
@@ -391,48 +378,53 @@ class PurnaBottomNavBar extends StatelessWidget {
     return Container(
       decoration: const BoxDecoration(
         color: AppTheme.surfaceBottomBar,
-        border: Border(
-          top: BorderSide(color: AppTheme.borderSubtle, width: 1),
-        ),
+        border: Border(top: BorderSide(color: AppTheme.borderSubtle, width: 1)),
       ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: 68,
-          child: Row(
-            children: List.generate(items.length, (index) {
-              final item = items[index];
-              final selected = index == currentIndex;
-              return Expanded(
-                child: InkWell(
-                  onTap: () => onTap(index),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        selected ? item.activeIcon : item.icon,
-                        size: 22,
-                        color: selected
-                            ? AppTheme.textPrimary
-                            : AppTheme.textMuted,
+        child: Center(
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: SizedBox(
+              height: 68,
+              child: Row(
+                children: List.generate(items.length, (index) {
+                  final item = items[index];
+                  final selected = index == currentIndex;
+                  return Expanded(
+                    child: InkWell(
+                      onTap: () => onTap(index),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            selected ? item.activeIcon : item.icon,
+                            size: 22,
+                            color: selected
+                                ? AppTheme.textPrimary
+                                : AppTheme.textMuted,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.label,
+                            style: AppTheme.body(
+                              fontSize: 11,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: selected
+                                  ? AppTheme.textPrimary
+                                  : AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.label,
-                        style: AppTheme.body(
-                          fontSize: 11,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
-                          color: selected
-                              ? AppTheme.textPrimary
-                              : AppTheme.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
+                    ),
+                  );
+                }),
+              ),
+            ),
           ),
         ),
       ),
@@ -450,4 +442,234 @@ class PurnaNavItem {
     required this.icon,
     required this.activeIcon,
   });
+}
+
+/// Wrapper responsif agar layar utama & sub-halaman mengikuti kanvas 402-440px Figma.
+/// Hanya digunakan pada `Scaffold.body` (bukan `bottomNavigationBar`).
+class PurnaMobileFrame extends StatelessWidget {
+  final Widget child;
+  final Color backgroundColor;
+
+  const PurnaMobileFrame({
+    super.key,
+    required this.child,
+    this.backgroundColor = AppTheme.bgCream,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: backgroundColor,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: SizedBox(width: double.infinity, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// Wrapper untuk sticky bottom action bar pada `Scaffold.bottomNavigationBar`
+/// agar tinggi bar mengikuti konten (`heightFactor: 1.0`) dan konten tetap 440px.
+class PurnaStickyBottomBar extends StatelessWidget {
+  final Widget child;
+  final Color backgroundColor;
+  final bool showTopBorder;
+
+  const PurnaStickyBottomBar({
+    super.key,
+    required this.child,
+    this.backgroundColor = AppTheme.surfaceBottomBar,
+    this.showTopBorder = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        border: showTopBorder
+            ? const Border(
+                top: BorderSide(color: AppTheme.borderSubtle, width: 1),
+              )
+            : null,
+      ),
+      child: SafeArea(
+        top: false,
+        child: Center(
+          heightFactor: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Gambar cafe standar: menggunakan asset lokal hero_cafe.jpg atau fallback ke asset jika network gagal.
+class PurnaCafeImage extends StatelessWidget {
+  final String imageUrl;
+  final double? width;
+  final double? height;
+  final double borderRadius;
+
+  const PurnaCafeImage({
+    super.key,
+    required this.imageUrl,
+    this.width,
+    this.height,
+    this.borderRadius = AppTheme.radiusMedium,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget imageWidget;
+    if (imageUrl.isEmpty || imageUrl.startsWith('assets/')) {
+      final path = imageUrl.isEmpty ? 'assets/images/hero_cafe.jpg' : imageUrl;
+      imageWidget = Image.asset(
+        path,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Container(
+          width: width,
+          height: height,
+          color: AppTheme.surfaceWarm,
+          child: const Icon(Icons.coffee_rounded, color: AppTheme.primaryBrown),
+        ),
+      );
+    } else {
+      imageWidget = Image.network(
+        imageUrl,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Image.asset(
+          'assets/images/hero_cafe.jpg',
+          width: width,
+          height: height,
+          fit: BoxFit.cover,
+        ),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: imageWidget,
+    );
+  }
+}
+
+/// Helper format angka, harga, dan tanggal Bahasa Indonesia sesuai teks Figma.
+class PurnaFormatUtils {
+  static const List<String> _daysFull = [
+    'Senin',
+    'Selasa',
+    'Rabu',
+    'Kamis',
+    'Jumat',
+    'Sabtu',
+    'Minggu',
+  ];
+
+  static const List<String> _daysShortUpper = [
+    'SEN',
+    'SEL',
+    'RAB',
+    'KAM',
+    'JUM',
+    'SAB',
+    'MIN',
+  ];
+
+  static const List<String> _daysShortTitle = [
+    'Sen',
+    'Sel',
+    'Rab',
+    'Kam',
+    'Jum',
+    'Sab',
+    'Min',
+  ];
+
+  static const List<String> _monthsFull = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
+  static const List<String> _monthsShort = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+
+  static String formatDecimal(double value) {
+    if ((value - value.roundToDouble()).abs() < 0.01) {
+      return value.round().toString();
+    }
+    return value.toStringAsFixed(1).replaceAll('.', ',');
+  }
+
+  static String formatWeight(double kg) => '${formatDecimal(kg)} kg';
+
+  static String formatDistance(double km) =>
+      '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+
+  static String formatRupiah(double amount) {
+    if (amount <= 0) return 'Gratis';
+    final intVal = amount.round();
+    final str = intVal.toString();
+    final buffer = StringBuffer();
+    for (int i = 0; i < str.length; i++) {
+      if (i > 0 && (str.length - i) % 3 == 0) {
+        buffer.write('.');
+      }
+      buffer.write(str[i]);
+    }
+    return 'Rp$buffer';
+  }
+
+  static String formatFullDate(DateTime dt) {
+    return '${_daysFull[dt.weekday - 1]}, ${dt.day} ${_monthsFull[dt.month - 1]} ${dt.year}';
+  }
+
+  static String formatShortDate(DateTime dt) {
+    return '${dt.day} ${_monthsShort[dt.month - 1]} ${dt.year}';
+  }
+
+  static String formatDayMonth(DateTime dt) {
+    return '${_daysFull[dt.weekday - 1]}, ${dt.day} ${_monthsShort[dt.month - 1]}';
+  }
+
+  static String shortDayUpper(int weekday) => _daysShortUpper[weekday - 1];
+  static String shortDayTitle(int weekday) => _daysShortTitle[weekday - 1];
+
+  static String formatTimeHm(DateTime dt) {
+    final h = dt.hour.toString().padLeft(2, '0');
+    final m = dt.minute.toString().padLeft(2, '0');
+    return '$h.$m';
+  }
 }

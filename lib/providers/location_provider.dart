@@ -5,7 +5,7 @@ import '../services/location_service.dart';
 
 class LocationProvider extends ChangeNotifier {
   LatLng _currentLocation = AppConstants.defaultLocation;
-  double _searchRadiusKm = 5.0; // Default 5 km radius
+  double _searchRadiusKm = 3.0; // Default 3 km radius matching Figma
   bool _isLoading = false;
   bool _isGpsActive = false;
 
