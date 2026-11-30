@@ -6,6 +6,7 @@ import 'providers/auth_provider.dart';
 import 'providers/cafe_provider.dart';
 import 'providers/location_provider.dart';
 import 'providers/pickup_provider.dart';
+import 'views/auth/role_selection_view.dart';
 import 'views/common/responsive_scaffold.dart';
 
 void main() async {
@@ -29,9 +30,34 @@ class PurnaSeduhApp extends StatelessWidget {
         title: AppConstants.appName,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        home: const ResponsiveScaffold(),
+        home: const _AuthGate(),
       ),
     );
   }
 }
 
+class _AuthGate extends StatelessWidget {
+  const _AuthGate();
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+
+    if (auth.isInitializing) {
+      return const Scaffold(
+        backgroundColor: AppTheme.bgCream,
+        body: Center(
+          child: CircularProgressIndicator(
+            color: AppTheme.primaryBrown,
+          ),
+        ),
+      );
+    }
+
+    if (auth.isAuthenticated) {
+      return const ResponsiveScaffold();
+    }
+
+    return const RoleSelectionView();
+  }
+}

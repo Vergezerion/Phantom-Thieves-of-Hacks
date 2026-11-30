@@ -4,6 +4,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/constants/app_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cafe_provider.dart';
+import '../auth/role_selection_view.dart';
 
 class RoleSwitcherSheet extends StatelessWidget {
   const RoleSwitcherSheet({super.key});
@@ -80,7 +81,23 @@ class RoleSwitcherSheet extends StatelessWidget {
               Navigator.pop(context);
             },
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: const Text('Keluar Akun (Kembali ke Login)'),
+              onPressed: () async {
+                final navigator = Navigator.of(context);
+                await auth.logout();
+                navigator.pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (_) => const RoleSelectionView()),
+                  (route) => false,
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
         ],
       ),
     );
