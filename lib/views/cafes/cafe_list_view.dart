@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/app_theme.dart';
 import '../../models/cafe_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/cafe_provider.dart';
 import '../../providers/location_provider.dart';
 import '../auth/auth_shell.dart';
@@ -47,6 +48,7 @@ class _CafeListViewState extends State<CafeListView> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
     final cafeProvider = context.watch<CafeProvider>();
     final locationProvider = context.watch<LocationProvider>();
     final userLoc = locationProvider.currentLocation;
@@ -54,6 +56,7 @@ class _CafeListViewState extends State<CafeListView> {
     final cafes = cafeProvider.getFilteredCafes(
       userLocation: userLoc,
       maxRadiusKm: locationProvider.searchRadiusKm,
+      userId: auth.currentUser.id,
     );
 
     return Scaffold(
@@ -152,6 +155,14 @@ class _CafeListViewState extends State<CafeListView> {
                             isSelected: cafeProvider.onlyHasStock,
                             onTap: () => cafeProvider.toggleOnlyHasStock(
                                 !cafeProvider.onlyHasStock),
+                          ),
+                          const SizedBox(width: 8),
+                          PurnaSelectableChip(
+                            label: 'Favorit',
+                            useGoldFillWhenSelected: true,
+                            isSelected: cafeProvider.onlyFavorites,
+                            onTap: () => cafeProvider.toggleOnlyFavorites(
+                                !cafeProvider.onlyFavorites),
                           ),
                         ],
                       ),

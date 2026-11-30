@@ -103,6 +103,7 @@ class _CreatePickupDialogState extends State<CreatePickupDialog> {
   void _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final auth = context.read<AuthProvider>();
     final pickupProvider = context.read<PickupProvider>();
     final cafeProvider = context.read<CafeProvider>();
     String? subscriptionId;
@@ -134,6 +135,8 @@ class _CreatePickupDialogState extends State<CreatePickupDialog> {
       cafePhone: widget.cafe.phone,
       buyerName: _nameController.text.trim(),
       buyerPhone: _phoneController.text.trim(),
+      buyerId: auth.currentUser.id,
+      buyerEmail: auth.currentUser.email,
       quantityKg: _quantityKg,
       totalPrice: _totalPrice,
       pickupDate: _selectedDate,

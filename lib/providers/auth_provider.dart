@@ -207,9 +207,13 @@ class AuthProvider extends ChangeNotifier {
 
   void switchRole(UserRole newRole) {
     if (_currentUser.role != newRole) {
+      final isCafe = newRole == UserRole.cafeOwner;
       _currentUser = _currentUser.copyWith(
+        id: isCafe ? 'user-cafe-001' : 'user-pemupuk-001',
+        email: isCafe ? 'halo@kopituku.id' : 'ayu@contoh.id',
         role: newRole,
-        name: newRole == UserRole.cafeOwner ? 'Raka Pratama' : 'Ayu Lestari',
+        name: isCafe ? 'Raka Pratama' : 'Ayu Lestari',
+        associatedCafeId: isCafe ? _activeCafeId : null,
       );
       notifyListeners();
     }

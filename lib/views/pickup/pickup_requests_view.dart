@@ -45,7 +45,7 @@ class _PickupRequestsViewState extends State<PickupRequestsView> {
     if (auth.isCafeOwner) {
       return _buildCoffeeShopView(context, auth, cafeProvider, pickupProvider);
     }
-    return _buildPemupukView(context, pickupProvider);
+    return _buildPemupukView(context, auth, pickupProvider);
   }
 
   // ===========================================================================
@@ -53,17 +53,22 @@ class _PickupRequestsViewState extends State<PickupRequestsView> {
   // ===========================================================================
   Widget _buildPemupukView(
     BuildContext context,
+    AuthProvider auth,
     PickupProvider pickupProvider,
   ) {
-    final allPickups = pickupProvider.pickups;
-    final activePickups = allPickups
+    final userPickups = pickupProvider.getPickupsForBuyer(
+      userId: auth.currentUser.id,
+      userEmail: auth.currentUser.email,
+      userName: auth.currentUser.name,
+    );
+    final activePickups = userPickups
         .where(
           (p) =>
               p.status == PickupStatus.pending ||
               p.status == PickupStatus.accepted,
         )
         .toList();
-    final historyPickups = allPickups
+    final historyPickups = userPickups
         .where(
           (p) =>
               p.status == PickupStatus.completed ||
