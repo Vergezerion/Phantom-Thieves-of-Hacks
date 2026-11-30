@@ -1,362 +1,313 @@
 import 'package:flutter/material.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/app_theme.dart';
-import '../../core/utils/currency_formatter.dart';
-import '../../core/utils/distance_calculator.dart';
 import '../../models/cafe_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/cafe_provider.dart';
 import '../../providers/location_provider.dart';
+import '../auth/auth_shell.dart';
+import '../common/purna_ui_components.dart';
 import 'cafe_detail_view.dart';
-import 'cafe_register_view.dart';
 
-class CafeListView extends StatelessWidget {
+/// Daftar seluruh mitra coffee shop yang diakses dari tombol "Lihat semua" pada P01.
+class CafeListView extends StatefulWidget {
   const CafeListView({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final locationProvider = context.watch<LocationProvider>();
-    final cafeProvider = context.watch<CafeProvider>();
+  State<CafeListView> createState() => _CafeListViewState();
+}
 
+class _CafeListViewState extends State<CafeListView> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String _closingTime(String openingHours) {
+    final parts = openingHours.split(RegExp(r'[-–]'));
+    if (parts.length >= 2) {
+      return parts.last.replaceAll('WIB', '').trim();
+    }
+    return openingHours;
+  }
+
+  String _conditionPhrase(CoffeeGroundCondition condition) {
+    switch (condition) {
+      case CoffeeGroundCondition.wet:
+        return 'Ampas basah';
+      case CoffeeGroundCondition.dry:
+        return 'Ampas kering';
+      case CoffeeGroundCondition.mixedFilter:
+        return 'Ampas campur';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final cafeProvider = context.watch<CafeProvider>();
+    final locationProvider = context.watch<LocationProvider>();
     final userLoc = locationProvider.currentLocation;
-    final maxRadius = locationProvider.searchRadiusKm;
+
     final cafes = cafeProvider.getFilteredCafes(
       userLocation: userLoc,
-      maxRadiusKm: maxRadius,
+      maxRadiusKm: locationProvider.searchRadiusKm,
+      userId: auth.currentUser.id,
     );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Daftar Mitra Cafe'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_location_alt_outlined),
-            tooltip: 'Daftarkan Cafe Baru',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const CafeRegisterView()),
-              );
-            },
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Filter & Search Header
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            color: Colors.white,
-            child: Column(
-              children: [
-                // Search field
-                TextField(
-                  onChanged: (val) => cafeProvider.setSearchQuery(val),
-                  decoration: InputDecoration(
-                    hintText: 'Cari cafe atau area...',
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: Colors.grey.shade300),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                // Sort Dropdown & Toggle Filters
-                Row(
-                  children: [
-                    // Sort
-                    Expanded(
-                      child: DropdownButtonFormField<CafeSortOption>(
-                        value: cafeProvider.sortOption,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: 'Urutkan',
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: CafeSortOption.nearest,
-                            child: Text('Terdekat (GPS)', style: TextStyle(fontSize: 13)),
-                          ),
-                          DropdownMenuItem(
-                            value: CafeSortOption.mostStock,
-                            child: Text('Stok Terbanyak', style: TextStyle(fontSize: 13)),
-                          ),
-                          DropdownMenuItem(
-                            value: CafeSortOption.freeFirst,
-                            child: Text('Gratis Dahulu', style: TextStyle(fontSize: 13)),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) cafeProvider.setSortOption(val);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-
-                    // Filter Stock Only
-                    FilterChip(
-                      label: const Text('Ada Stok', style: TextStyle(fontSize: 12)),
-                      selected: cafeProvider.onlyHasStock,
-                      onSelected: (val) => cafeProvider.toggleOnlyHasStock(val),
-                      selectedColor: AppTheme.primaryGreen.withOpacity(0.15),
-                      checkmarkColor: AppTheme.primaryGreen,
-                    ),
-                    const SizedBox(width: 6),
-
-                    // Filter Free Only
-                    FilterChip(
-                      label: const Text('Gratis', style: TextStyle(fontSize: 12)),
-                      selected: cafeProvider.onlyFree,
-                      onSelected: (val) => cafeProvider.toggleOnlyFree(val),
-                      selectedColor: Colors.green.shade100,
-                      checkmarkColor: Colors.green.shade800,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // Total Count bar
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: Colors.grey.shade100,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Menampilkan ${cafes.length} cafe (${maxRadius == 0 ? "Semua Radius" : "Radius < ${maxRadius.toInt()} km"})',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                ),
-                Text(
-                  'GPS: ${userLoc.latitude.toStringAsFixed(3)}, ${userLoc.longitude.toStringAsFixed(3)}',
-                  style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                ),
-              ],
-            ),
-          ),
-
-          // List View
-          Expanded(
-            child: cafes.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.store_mall_directory_outlined, size: 54, color: Colors.grey),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Tidak ada cafe yang sesuai kriteria',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Coba perbesar radius pencarian atau ubah kata kunci.',
-                          style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () {
-                            locationProvider.setSearchRadius(0);
-                            cafeProvider.setSearchQuery('');
-                            cafeProvider.toggleOnlyHasStock(false);
-                            cafeProvider.toggleOnlyFree(false);
-                          },
-                          child: const Text('Reset Filter & Tampilkan Semua'),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: cafes.length,
-                    itemBuilder: (context, index) {
-                      final cafe = cafes[index];
-                      return _buildCafeListItem(context, cafe: cafe, userLoc: userLoc);
-                    },
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCafeListItem(
-    BuildContext context, {
-    required CafeModel cafe,
-    required LatLng userLoc,
-  }) {
-    final distKm = cafe.distanceTo(userLoc);
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => CafeDetailView(cafeId: cafe.id),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
+      backgroundColor: AppTheme.bgCream,
+      body: SafeArea(
+        child: PurnaMobileFrame(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Thumbnail
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  width: 72,
-                  height: 72,
-                  color: AppTheme.surfaceGreen,
-                  child: cafe.imageUrl.isNotEmpty
-                      ? Image.network(
-                          cafe.imageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const Icon(
-                            Icons.coffee_rounded,
-                            size: 36,
-                            color: AppTheme.primaryGreen,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.coffee_rounded,
-                          size: 36,
-                          color: AppTheme.primaryGreen,
-                        ),
-                ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(24, 16, 24, 12),
+                child: AuthTopBar(title: 'Semua mitra cafe'),
               ),
-              const SizedBox(width: 14),
-
-              // Details
-              Expanded(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            cafe.name,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.textDark,
-                            ),
-                          ),
+                    Text(
+                      'Mitra coffee shop',
+                      style: AppTheme.displaySerif(fontSize: 30),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      height: 47,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceCard,
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusLarge),
+                        border: Border.all(
+                          color: AppTheme.borderSubtle,
+                          width: 1,
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.amber.shade100,
-                            borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                            color: AppTheme.textPrimary,
                           ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.star, size: 12, color: Colors.amber),
-                              const SizedBox(width: 2),
-                              Text(
-                                cafe.rating.toString(),
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              onChanged: (v) => cafeProvider.setSearchQuery(v),
+                              style: AppTheme.body(
+                                fontSize: 13.5,
+                                color: AppTheme.textPrimary,
                               ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-
-                    // Distance and Address
-                    Row(
-                      children: [
-                        const Icon(Icons.near_me_outlined, size: 13, color: AppTheme.primaryGreen),
-                        const SizedBox(width: 3),
-                        Text(
-                          GeoDistanceUtil.formatDistance(distKm),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.primaryGreen,
-                          ),
-                        ),
-                        const Text(' • ', style: TextStyle(color: Colors.grey)),
-                        Expanded(
-                          child: Text(
-                            cafe.address,
-                            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-
-                    // Stock, condition, price badges
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: cafe.hasStock
-                                ? AppTheme.primaryGreen.withOpacity(0.12)
-                                : Colors.red.shade50,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            cafe.hasStock ? '${cafe.availableStockKg} kg' : 'Habis',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: cafe.hasStock ? AppTheme.primaryGreen : Colors.red,
+                              decoration: InputDecoration(
+                                hintText: 'Cari nama cafe atau alamat',
+                                hintStyle: AppTheme.body(
+                                  fontSize: 13.5,
+                                  color: AppTheme.textMuted,
+                                ),
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                contentPadding: EdgeInsets.zero,
+                                isDense: true,
+                                filled: false,
+                              ),
                             ),
                           ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(6),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          PurnaSelectableChip(
+                            label: 'Terdekat',
+                            useGoldFillWhenSelected: true,
+                            isSelected:
+                                cafeProvider.sortOption == CafeSortOption.nearest,
+                            onTap: () => cafeProvider
+                                .setSortOption(CafeSortOption.nearest),
                           ),
-                          child: Text(
-                            cafe.condition.label,
-                            style: const TextStyle(fontSize: 11, color: AppTheme.textDark),
+                          const SizedBox(width: 8),
+                          PurnaSelectableChip(
+                            label: 'Stok terbanyak',
+                            useGoldFillWhenSelected: true,
+                            isSelected: cafeProvider.sortOption ==
+                                CafeSortOption.mostStock,
+                            onTap: () => cafeProvider
+                                .setSortOption(CafeSortOption.mostStock),
                           ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: cafe.isFree ? Colors.green.shade50 : Colors.amber.shade50,
-                            borderRadius: BorderRadius.circular(6),
+                          const SizedBox(width: 8),
+                          PurnaSelectableChip(
+                            label: 'Ada stok',
+                            useGoldFillWhenSelected: true,
+                            isSelected: cafeProvider.onlyHasStock,
+                            onTap: () => cafeProvider.toggleOnlyHasStock(
+                                !cafeProvider.onlyHasStock),
                           ),
-                          child: Text(
-                            CurrencyFormatter.formatPrice(cafe.pricePerKg),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: cafe.isFree ? Colors.green.shade800 : Colors.brown.shade800,
-                            ),
+                          const SizedBox(width: 8),
+                          PurnaSelectableChip(
+                            label: 'Favorit',
+                            useGoldFillWhenSelected: true,
+                            isSelected: cafeProvider.onlyFavorites,
+                            onTap: () => cafeProvider.toggleOnlyFavorites(
+                                !cafeProvider.onlyFavorites),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: cafes.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: PurnaCard(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Tidak ada cafe ditemukan',
+                                  style: AppTheme.displaySerif(fontSize: 22),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Ubah kata kunci pencarian atau perbesar radius peta.',
+                                  textAlign: TextAlign.center,
+                                  style: AppTheme.body(
+                                    fontSize: 13,
+                                    color: AppTheme.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(24, 2, 24, 24),
+                        itemCount: cafes.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          final CafeModel cafe = cafes[index];
+                          final distKm = cafe.distanceTo(userLoc);
+                          final priceText = cafe.pricePerKg > 0
+                              ? '${PurnaFormatUtils.formatRupiah(cafe.pricePerKg)} / kg'
+                              : 'Gratis';
+
+                          return PurnaCard(
+                            padding: const EdgeInsets.all(14),
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      CafeDetailView(cafeId: cafe.id),
+                                ),
+                              );
+                            },
+                            child: Column(
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    PurnaCafeImage(
+                                      imageUrl: cafe.imageUrl,
+                                      width: 65,
+                                      height: 68,
+                                      borderRadius: AppTheme.radiusMedium,
+                                    ),
+                                    const SizedBox(width: 13),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            cafe.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTheme.displaySerif(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            '${PurnaFormatUtils.formatDistance(distKm)}  ·  Buka hingga ${_closingTime(cafe.openingHours)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTheme.body(
+                                              fontSize: 12,
+                                              color: AppTheme.textMuted,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 7),
+                                          PurnaBadge(
+                                            text:
+                                                '${PurnaFormatUtils.formatWeight(cafe.availableStockKg)} • ${_conditionPhrase(cafe.condition)}',
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Container(
+                                  height: 1,
+                                  color: AppTheme.borderSubtle,
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      priceText,
+                                      style: AppTheme.body(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'Lihat cafe',
+                                          style: AppTheme.body(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        const Icon(
+                                          Icons.chevron_right_rounded,
+                                          size: 18,
+                                          color: AppTheme.textPrimary,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
               ),
             ],
           ),

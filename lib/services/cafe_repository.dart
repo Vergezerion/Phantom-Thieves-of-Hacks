@@ -4,11 +4,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants/app_constants.dart';
 import '../models/cafe_model.dart';
 import '../models/pickup_request_model.dart';
+import '../models/pickup_subscription_model.dart';
 import 'mock_data_service.dart';
 
 class CafeRepository {
-  static const String _cafesKey = 'purnaseduh_cafes';
-  static const String _pickupsKey = 'purnaseduh_pickups';
+  static const String _cafesKey = 'purnaseduh_cafes_v2';
+  static const String _pickupsKey = 'purnaseduh_pickups_v2';
+  static const String _subscriptionsKey = 'purnaseduh_subscriptions_v2';
+  static const String _favoritesKey = 'purnaseduh_favorites_v1';
 
   static final CafeRepository _instance = CafeRepository._internal();
   factory CafeRepository() => _instance;
@@ -16,6 +19,8 @@ class CafeRepository {
 
   List<CafeModel> _cafes = [];
   List<PickupRequestModel> _pickups = [];
+  List<PickupSubscriptionModel> _subscriptions = [];
+  Map<String, List<String>> _favoritesByUser = {};
   bool _initialized = false;
 
   Future<void> init() async {
@@ -25,6 +30,8 @@ class CafeRepository {
       final prefs = await SharedPreferences.getInstance();
       final cafesJson = prefs.getString(_cafesKey);
       final pickupsJson = prefs.getString(_pickupsKey);
+      final subscriptionsJson = prefs.getString(_subscriptionsKey);
+      final favoritesJson = prefs.getString(_favoritesKey);
 
       if (cafesJson != null) {
         final List<dynamic> decoded = jsonDecode(cafesJson);
@@ -42,11 +49,29 @@ class CafeRepository {
         await _savePickupsToPrefs();
       }
 
+      if (subscriptionsJson != null) {
+        final List<dynamic> decoded = jsonDecode(subscriptionsJson);
+        _subscriptions =
+            decoded.map((e) => PickupSubscriptionModel.fromJson(e)).toList();
+      }
+
+      if (favoritesJson != null) {
+        final Map<String, dynamic> decoded = jsonDecode(favoritesJson);
+        _favoritesByUser = decoded.map(
+          (k, v) => MapEntry(
+            k,
+            (v as List<dynamic>).map((e) => e.toString()).toList(),
+          ),
+        );
+      }
+
       _initialized = true;
     } catch (e) {
       debugPrint('Error initializing CafeRepository: $e');
       _cafes = MockDataService.getInitialCafes();
       _pickups = MockDataService.getInitialPickupRequests();
+      _subscriptions = [];
+      _favoritesByUser = {};
       _initialized = true;
     }
   }
@@ -69,6 +94,55 @@ class CafeRepository {
     } catch (e) {
       debugPrint('Error saving pickups to prefs: $e');
     }
+  }
+
+  Future<void> _saveSubscriptionsToPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(_subscriptions.map((s) => s.toJson()).toList());
+      await prefs.setString(_subscriptionsKey, encoded);
+    } catch (e) {
+      debugPrint('Error saving subscriptions to prefs: $e');
+    }
+  }
+
+  Future<void> _saveFavoritesToPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_favoritesKey, jsonEncode(_favoritesByUser));
+    } catch (e) {
+      debugPrint('Error saving favorites to prefs: $e');
+    }
+  }
+
+  // --- Favorite Cafes CRUD ---
+  List<String> getFavoriteCafeIds({String userId = 'user-pemupuk-001'}) {
+    final key = userId.trim().isEmpty ? 'user-pemupuk-001' : userId;
+    return List.unmodifiable(_favoritesByUser[key] ?? const []);
+  }
+
+  bool isFavoriteCafe(String cafeId, {String userId = 'user-pemupuk-001'}) {
+    final key = userId.trim().isEmpty ? 'user-pemupuk-001' : userId;
+    return (_favoritesByUser[key] ?? const []).contains(cafeId);
+  }
+
+  Future<bool> toggleFavoriteCafe(
+    String cafeId, {
+    String userId = 'user-pemupuk-001',
+  }) async {
+    final key = userId.trim().isEmpty ? 'user-pemupuk-001' : userId;
+    final list = List<String>.from(_favoritesByUser[key] ?? const []);
+    final bool nowFavorite;
+    if (list.contains(cafeId)) {
+      list.remove(cafeId);
+      nowFavorite = false;
+    } else {
+      list.add(cafeId);
+      nowFavorite = true;
+    }
+    _favoritesByUser[key] = list;
+    await _saveFavoritesToPrefs();
+    return nowFavorite;
   }
 
   // --- Cafe CRUD ---
@@ -143,10 +217,135 @@ class CafeRepository {
     }
   }
 
+  Future<void> cancelPickupAndRestoreStock(String requestId) async {
+    final index = _pickups.indexWhere((p) => p.id == requestId);
+    if (index == -1) return;
+
+    final request = _pickups[index];
+    if (request.status == PickupStatus.cancelled) return;
+
+    final cafe = getCafeById(request.cafeId);
+    if (cafe != null) {
+      final restoredStock =
+          (cafe.availableStockKg + request.quantityKg).clamp(0.0, 99999.0);
+      await updateCafe(
+        cafe.copyWith(
+          availableStockKg: restoredStock,
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
+
+    _pickups[index] = request.copyWith(status: PickupStatus.cancelled);
+    await _savePickupsToPrefs();
+  }
+
+  Future<void> adjustPickupWeight(String requestId, double actualWeightKg) async {
+    final index = _pickups.indexWhere((p) => p.id == requestId);
+    if (index == -1 || actualWeightKg <= 0) return;
+
+    final current = _pickups[index];
+    final previousEffective = current.effectiveQuantityKg;
+    final delta = actualWeightKg - previousEffective;
+
+    final cafe = getCafeById(current.cafeId);
+    double updatedTotalPrice = current.totalPrice;
+    if (cafe != null) {
+      final newStock = (cafe.availableStockKg - delta).clamp(0.0, 99999.0);
+      await updateCafe(cafe.copyWith(availableStockKg: newStock));
+      updatedTotalPrice = actualWeightKg * cafe.pricePerKg;
+    }
+
+    _pickups[index] = current.copyWith(
+      actualQuantityKg: actualWeightKg,
+      totalPrice: updatedTotalPrice,
+    );
+    await _savePickupsToPrefs();
+  }
+
+  // --- Pickup Subscriptions CRUD ---
+  List<PickupSubscriptionModel> getAllSubscriptions() {
+    return List.unmodifiable(_subscriptions);
+  }
+
+  List<PickupSubscriptionModel> getSubscriptionsByCafeId(String cafeId) {
+    return _subscriptions.where((s) => s.cafeId == cafeId).toList();
+  }
+
+  Future<void> addSubscription(PickupSubscriptionModel subscription) async {
+    _subscriptions.insert(0, subscription);
+    await _saveSubscriptionsToPrefs();
+  }
+
+  Future<void> toggleSubscriptionActive(String subscriptionId) async {
+    final index = _subscriptions.indexWhere((s) => s.id == subscriptionId);
+    if (index != -1) {
+      _subscriptions[index] =
+          _subscriptions[index].copyWith(isActive: !_subscriptions[index].isActive);
+      await _saveSubscriptionsToPrefs();
+    }
+  }
+
+  Future<void> updateSubscriptionWeight(
+    String subscriptionId,
+    double newQuantityKg,
+  ) async {
+    if (newQuantityKg <= 0) return;
+    final index = _subscriptions.indexWhere((s) => s.id == subscriptionId);
+    if (index != -1) {
+      _subscriptions[index] =
+          _subscriptions[index].copyWith(quantityKg: newQuantityKg);
+      await _saveSubscriptionsToPrefs();
+    }
+  }
+
+  Future<void> deleteSubscription(String subscriptionId) async {
+    _subscriptions.removeWhere((s) => s.id == subscriptionId);
+    await _saveSubscriptionsToPrefs();
+  }
+
+  Future<PickupRequestModel?> generateNextPickupFromSubscription(
+    String subscriptionId,
+  ) async {
+    final index = _subscriptions.indexWhere((s) => s.id == subscriptionId);
+    if (index == -1) return null;
+
+    final sub = _subscriptions[index];
+    final cafe = getCafeById(sub.cafeId);
+    final effectiveQty = cafe != null
+        ? sub.quantityKg.clamp(0.5, cafe.availableStockKg > 0 ? cafe.availableStockKg : sub.quantityKg)
+        : sub.quantityKg;
+
+    final request = PickupRequestModel(
+      id: 'pickup-${DateTime.now().millisecondsSinceEpoch}',
+      cafeId: sub.cafeId,
+      cafeName: sub.cafeName,
+      cafeAddress: sub.cafeAddress,
+      cafePhone: sub.cafePhone,
+      buyerName: sub.buyerName,
+      buyerPhone: sub.buyerPhone,
+      quantityKg: effectiveQty,
+      totalPrice: effectiveQty * (cafe?.pricePerKg ?? sub.pricePerKg),
+      pickupDate: sub.nextPickupDate,
+      notes: sub.notes.isEmpty
+          ? 'Penjemputan rutin (${sub.frequency.label})'
+          : '${sub.notes} • Rutin (${sub.frequency.label})',
+      subscriptionId: sub.id,
+    );
+
+    await addPickupRequest(request);
+    _subscriptions[index] = sub.copyWith(
+      nextPickupDate: sub.nextPickupDate.add(Duration(days: sub.frequency.intervalDays)),
+    );
+    await _saveSubscriptionsToPrefs();
+    return request;
+  }
+
   // --- Eco Impact Calculation ---
   Map<String, dynamic> getEcoImpactMetrics() {
     final completedPickups = _pickups.where((p) => p.status == PickupStatus.completed);
-    final double totalKg = completedPickups.fold(0.0, (sum, p) => sum + p.quantityKg);
+    final double totalKg =
+        completedPickups.fold(0.0, (sum, p) => sum + p.effectiveQuantityKg);
     final double co2Saved = totalKg * AppConstants.co2SavedPerKgCoffee;
     final double compostProduced = totalKg * AppConstants.compostProducedPerKgCoffee;
 
