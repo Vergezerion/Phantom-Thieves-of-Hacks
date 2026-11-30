@@ -22,6 +22,12 @@ class CafeManageStockView extends StatefulWidget {
 class _CafeManageStockViewState extends State<CafeManageStockView> {
   final TextEditingController _stockController = TextEditingController();
   CoffeeGroundCondition _condition = CoffeeGroundCondition.wet;
+  List<CompostUseCase> _suitableFor = [
+    CompostUseCase.compost,
+    CompostUseCase.vermicompost,
+  ];
+  bool _isContaminationFree = true;
+  bool _isCommunityHub = false;
   String? _loadedCafeId;
 
   @override
@@ -38,6 +44,9 @@ class _CafeManageStockViewState extends State<CafeManageStockView> {
       _condition = cafe.condition == CoffeeGroundCondition.dry
           ? CoffeeGroundCondition.dry
           : CoffeeGroundCondition.wet;
+      _suitableFor = List<CompostUseCase>.from(cafe.suitableFor);
+      _isContaminationFree = cafe.isContaminationFree;
+      _isCommunityHub = cafe.isCommunityHub;
       _loadedCafeId = cafe.id;
     }
   }
@@ -51,6 +60,9 @@ class _CafeManageStockViewState extends State<CafeManageStockView> {
           newStockKg: newStock.clamp(0.0, 99999.0),
           condition: _condition,
           pricePerKg: cafe.pricePerKg,
+          suitableFor: _suitableFor,
+          isContaminationFree: _isContaminationFree,
+          isCommunityHub: _isCommunityHub,
         );
 
     if (!mounted) return;
@@ -330,6 +342,88 @@ class _CafeManageStockViewState extends State<CafeManageStockView> {
                         ),
                       ),
                     ],
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // ShareWaste: Cocok untuk (Use-case tagging)
+                  Text(
+                    'Cocok untuk',
+                    style: AppTheme.body(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: CompostUseCase.values.map((useCase) {
+                      final selected = _suitableFor.contains(useCase);
+                      return FilterChip(
+                        label: Text(
+                          useCase.label,
+                          style: AppTheme.body(
+                            fontSize: 12,
+                            color: selected
+                                ? AppTheme.surfaceCard
+                                : AppTheme.textPrimary,
+                          ),
+                        ),
+                        selected: selected,
+                        selectedColor: AppTheme.primaryGreen,
+                        checkmarkColor: AppTheme.surfaceCard,
+                        backgroundColor: AppTheme.surfaceCard,
+                        onSelected: (val) {
+                          setState(() {
+                            if (val) {
+                              _suitableFor.add(useCase);
+                            } else if (_suitableFor.length > 1) {
+                              _suitableFor.remove(useCase);
+                            }
+                          });
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Bebas kontaminan (plastik/tisu/susu)',
+                      style: AppTheme.body(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Pastikan ampas sudah dipilah bersih',
+                      style: AppTheme.body(fontSize: 11.5, color: AppTheme.textMuted),
+                    ),
+                    activeColor: AppTheme.primaryGreen,
+                    value: _isContaminationFree,
+                    onChanged: (val) => setState(() => _isContaminationFree = val),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Titik Kumpul Komunitas (Drop-off Hub)',
+                      style: AppTheme.body(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Tandai jika lokasi ini menerima/menghimpun ampas komunitas',
+                      style: AppTheme.body(fontSize: 11.5, color: AppTheme.textMuted),
+                    ),
+                    activeColor: AppTheme.primaryGreen,
+                    value: _isCommunityHub,
+                    onChanged: (val) => setState(() => _isCommunityHub = val),
                   ),
 
                   const SizedBox(height: 18),

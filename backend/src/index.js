@@ -1292,5 +1292,13 @@ app.get('/api/impact', async (req, res) => {
 app.listen(PORT, async () => {
   console.log(`☕ PurnaSeduh API server running on port ${PORT}`);
   console.log(`📡 Health check: http://localhost:${PORT}/api/health`);
+<<<<<<< HEAD
+  if (supabase) {
+    console.log('✅ Supabase client initialized');
+  } else {
+    console.warn('⚠️  Supabase tidak terkonfigurasi — berjalan tanpa database.');
+  }
+=======
   await checkAndSeedDatabase();
+>>>>>>> 852dac0518f46fbb186b61fe5f6c5cd53cf3a887
 });

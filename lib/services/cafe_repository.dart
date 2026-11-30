@@ -188,6 +188,9 @@ class CafeRepository {
     required double newStockKg,
     required CoffeeGroundCondition condition,
     required double pricePerKg,
+    List<CompostUseCase>? suitableFor,
+    bool? isContaminationFree,
+    bool? isCommunityHub,
   }) async {
     final index = _cafes.indexWhere((c) => c.id == cafeId);
     if (index != -1) {
@@ -195,6 +198,9 @@ class CafeRepository {
         availableStockKg: newStockKg,
         condition: condition,
         pricePerKg: pricePerKg,
+        suitableFor: suitableFor,
+        isContaminationFree: isContaminationFree,
+        isCommunityHub: isCommunityHub,
         updatedAt: DateTime.now(),
       );
       await _saveCafesToPrefs();
