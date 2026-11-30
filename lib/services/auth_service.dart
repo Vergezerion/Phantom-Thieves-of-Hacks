@@ -77,7 +77,7 @@ class AuthService {
   static const String _sessionTokenKey = 'purnaseduh_session_token_v1';
 
   /// Ubah ke `true` saat backend database sudah aktif.
-  static bool useRemoteApi = false;
+  static bool useRemoteApi = true;
   static bool allowLocalFallback = true;
 
   static final AuthService _instance = AuthService._internal();
@@ -277,6 +277,7 @@ class AuthService {
                 'phone': phone.trim(),
                 'password': password,
                 'role': roleStr,
+                'createdCafeId': ?createdCafeId,
                 if (cafeDraft != null) 'cafeProfile': cafeDraft.toJson(),
               }),
             )

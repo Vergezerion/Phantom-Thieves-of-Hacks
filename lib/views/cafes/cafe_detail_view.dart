@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/app_theme.dart';
 import '../../providers/auth_provider.dart';
@@ -13,10 +14,7 @@ import '../pickup/schedule_pickup_view.dart';
 class CafeDetailView extends StatefulWidget {
   final String cafeId;
 
-  const CafeDetailView({
-    super.key,
-    required this.cafeId,
-  });
+  const CafeDetailView({super.key, required this.cafeId});
 
   @override
   State<CafeDetailView> createState() => _CafeDetailViewState();
@@ -69,8 +67,9 @@ class _CafeDetailViewState extends State<CafeDetailView> {
     final distKm = cafe.distanceTo(userLoc);
     final nameParts = cafe.name.split('·');
     final primaryName = nameParts.first.trim();
-    final areaSubtitle =
-        nameParts.length > 1 ? nameParts.last.trim() : 'Jakarta Pusat';
+    final areaSubtitle = nameParts.length > 1
+        ? nameParts.last.trim()
+        : 'Jakarta Pusat';
     final isFavorite = cafeProvider.isCafeFavorite(
       cafe.id,
       userId: auth.currentUser.id,
@@ -108,8 +107,9 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                           padding: const EdgeInsets.symmetric(horizontal: 11),
                           decoration: BoxDecoration(
                             color: AppTheme.surfaceCard,
-                            borderRadius:
-                                BorderRadius.circular(AppTheme.radiusMedium),
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.radiusMedium,
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -140,11 +140,11 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                         right: 14,
                         child: GestureDetector(
                           onTap: () async {
-                            final nowFavorite =
-                                await cafeProvider.toggleFavoriteCafe(
-                              cafe.id,
-                              userId: auth.currentUser.id,
-                            );
+                            final nowFavorite = await cafeProvider
+                                .toggleFavoriteCafe(
+                                  cafe.id,
+                                  userId: auth.currentUser.id,
+                                );
                             if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
@@ -166,8 +166,9 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                             height: 36,
                             decoration: BoxDecoration(
                               color: AppTheme.surfaceCard,
-                              borderRadius:
-                                  BorderRadius.circular(AppTheme.radiusMedium),
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.radiusMedium,
+                              ),
                             ),
                             child: Icon(
                               isFavorite
@@ -216,8 +217,9 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: AppTheme.surfaceSand,
-                        borderRadius:
-                            BorderRadius.circular(AppTheme.radiusSmall),
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusSmall,
+                        ),
                       ),
                       child: Text(
                         PurnaFormatUtils.formatDistance(distKm),
@@ -253,8 +255,9 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                         ),
                         decoration: BoxDecoration(
                           color: AppTheme.surfaceWarm,
-                          borderRadius:
-                              BorderRadius.circular(AppTheme.radiusMedium),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusMedium,
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -291,8 +294,9 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                         ),
                         decoration: BoxDecoration(
                           color: AppTheme.accentGoldSoft,
-                          borderRadius:
-                              BorderRadius.circular(AppTheme.radiusMedium),
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.radiusMedium,
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -425,8 +429,9 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(AppTheme.radiusMedium),
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusMedium,
+                        ),
                       ),
                     ),
                     onPressed: cafe.hasStock
