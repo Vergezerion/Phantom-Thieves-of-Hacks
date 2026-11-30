@@ -7,6 +7,7 @@ class UserProfile {
   final String phone;
   final UserRole role;
   final String? associatedCafeId;
+  final String domicile;
 
   UserProfile({
     required this.id,
@@ -15,6 +16,7 @@ class UserProfile {
     required this.phone,
     required this.role,
     this.associatedCafeId,
+    this.domicile = 'Menteng, Jakarta Pusat',
   });
 
   bool get isCafeOwner => role == UserRole.cafeOwner;
@@ -34,6 +36,7 @@ class UserProfile {
       role: parsedRole,
       associatedCafeId:
           (json['associatedCafeId'] ?? json['associated_cafe_id'])?.toString(),
+      domicile: (json['domicile'] ?? 'Menteng, Jakarta Pusat').toString(),
     );
   }
 
@@ -45,6 +48,7 @@ class UserProfile {
       'phone': phone,
       'role': role == UserRole.cafeOwner ? 'cafeOwner' : 'fertilizerMaker',
       'associatedCafeId': associatedCafeId,
+      'domicile': domicile,
     };
   }
 
@@ -55,6 +59,7 @@ class UserProfile {
     String? phone,
     UserRole? role,
     String? associatedCafeId,
+    String? domicile,
   }) {
     return UserProfile(
       id: id ?? this.id,
@@ -63,6 +68,7 @@ class UserProfile {
       phone: phone ?? this.phone,
       role: role ?? this.role,
       associatedCafeId: associatedCafeId ?? this.associatedCafeId,
+      domicile: domicile ?? this.domicile,
     );
   }
 }

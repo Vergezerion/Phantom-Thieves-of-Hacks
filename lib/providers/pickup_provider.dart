@@ -35,6 +35,22 @@ class PickupProvider extends ChangeNotifier {
     return _pickups.where((p) => p.cafeId == cafeId).toList();
   }
 
+  List<PickupRequestModel> getPickupsForBuyer({
+    required String userId,
+    required String userEmail,
+    required String userName,
+  }) {
+    return _pickups
+        .where(
+          (p) => p.belongsToUser(
+            userId: userId,
+            userEmail: userEmail,
+            userName: userName,
+          ),
+        )
+        .toList();
+  }
+
   List<PickupSubscriptionModel> getSubscriptionsForCafe(String cafeId) {
     return _subscriptions.where((s) => s.cafeId == cafeId).toList();
   }
@@ -47,6 +63,12 @@ class PickupProvider extends ChangeNotifier {
 
   Future<void> updateStatus(String requestId, PickupStatus newStatus) async {
     await _repo.updatePickupStatus(requestId, newStatus);
+    _pickups = _repo.getAllPickups();
+    notifyListeners();
+  }
+
+  Future<void> cancelPickup(String requestId) async {
+    await _repo.cancelPickupAndRestoreStock(requestId);
     _pickups = _repo.getAllPickups();
     notifyListeners();
   }

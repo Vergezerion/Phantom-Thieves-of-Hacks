@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/app_theme.dart';
-import '../../core/utils/currency_formatter.dart';
-import '../../core/utils/distance_calculator.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/cafe_provider.dart';
 import '../../providers/location_provider.dart';
-import '../pickup/create_pickup_dialog.dart';
+import '../auth/auth_shell.dart';
+import '../common/purna_ui_components.dart';
+import '../pickup/schedule_pickup_view.dart';
 
-class CafeDetailView extends StatelessWidget {
+/// Layar P02 · Detail cafe (100% mengikuti desain Figma).
+class CafeDetailView extends StatefulWidget {
   final String cafeId;
 
   const CafeDetailView({
@@ -18,401 +19,461 @@ class CafeDetailView extends StatelessWidget {
   });
 
   @override
+  State<CafeDetailView> createState() => _CafeDetailViewState();
+}
+
+class _CafeDetailViewState extends State<CafeDetailView> {
+  String _shortCondition(CoffeeGroundCondition condition) {
+    switch (condition) {
+      case CoffeeGroundCondition.wet:
+        return 'Basah';
+      case CoffeeGroundCondition.dry:
+        return 'Kering';
+      case CoffeeGroundCondition.mixedFilter:
+        return 'Campur';
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
     final cafeProvider = context.watch<CafeProvider>();
     final locationProvider = context.watch<LocationProvider>();
-    final cafe = cafeProvider.getCafeById(cafeId);
+    final cafe = cafeProvider.getCafeById(widget.cafeId);
 
     if (cafe == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Detail Cafe')),
-        body: const Center(child: Text('Cafe tidak ditemukan')),
+        backgroundColor: AppTheme.bgCream,
+        body: SafeArea(
+          child: PurnaMobileFrame(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const AuthTopBar(title: 'Detail cafe'),
+                  const SizedBox(height: 32),
+                  Text(
+                    'Cafe tidak ditemukan',
+                    style: AppTheme.displaySerif(fontSize: 26),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
     }
 
     final userLoc = locationProvider.currentLocation;
     final distKm = cafe.distanceTo(userLoc);
+    final nameParts = cafe.name.split('·');
+    final primaryName = nameParts.first.trim();
+    final areaSubtitle =
+        nameParts.length > 1 ? nameParts.last.trim() : 'Jakarta Pusat';
+    final isFavorite = cafeProvider.isCafeFavorite(
+      cafe.id,
+      userId: auth.currentUser.id,
+    );
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(cafe.name),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.share_outlined),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Tautan cafe disalin ke clipboard!')),
-              );
-            },
-          ),
-        ],
-      ),
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -4),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          child: Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  icon: const Icon(Icons.calendar_month_rounded),
-                  label: Text(
-                    cafe.hasStock ? 'Jadwalkan Penjemputan' : 'Stok Sedang Habis',
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: cafe.hasStock ? AppTheme.primaryGreen : Colors.grey,
-                  ),
-                  onPressed: cafe.hasStock
-                      ? () {
-                          showModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            backgroundColor: Colors.transparent,
-                            builder: (_) => CreatePickupDialog(cafe: cafe),
-                          );
-                        }
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.chat_bubble_outline),
-                label: const Text('Chat WA'),
-                onPressed: () async {
-                  final cleanPhone = cafe.phone.replaceAll(RegExp(r'\D'), '');
-                  final url = Uri.parse(
-                    'https://wa.me/62$cleanPhone?text=Halo%20${Uri.encodeComponent(cafe.name)},%20saya%20tertarik%20mengambil%20ampas%20kopi%20dari%20aplikasi%20PurnaSeduh.',
-                  );
-                  if (await canLaunchUrl(url)) {
-                    await launchUrl(url, mode: LaunchMode.externalApplication);
-                  }
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Cafe Cover Image or Visual Header
-            Container(
-              height: 220,
-              width: double.infinity,
-              color: AppTheme.surfaceGreen,
-              child: cafe.imageUrl.isNotEmpty
-                  ? Image.network(
-                      cafe.imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Center(
-                        child: Icon(Icons.coffee_rounded, size: 64, color: AppTheme.primaryGreen),
-                      ),
-                    )
-                  : const Center(
-                      child: Icon(Icons.coffee_rounded, size: 64, color: AppTheme.primaryGreen),
-                    ),
-            ),
+      backgroundColor: AppTheme.bgCream,
+      body: SafeArea(
+        child: PurnaMobileFrame(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const AuthTopBar(title: 'Detail cafe'),
+                const SizedBox(height: 18),
 
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Title and Rating
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                // Hero Cafe Image with status pill & favorite button
+                SizedBox(
+                  height: 207,
+                  width: double.infinity,
+                  child: Stack(
                     children: [
-                      Expanded(
-                        child: Text(
-                          cafe.name,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textDark,
+                      Positioned.fill(
+                        child: PurnaCafeImage(
+                          imageUrl: cafe.imageUrl,
+                          borderRadius: AppTheme.radiusLarge,
+                        ),
+                      ),
+                      Positioned(
+                        top: 14,
+                        left: 14,
+                        child: Container(
+                          height: 28,
+                          padding: const EdgeInsets.symmetric(horizontal: 11),
+                          decoration: BoxDecoration(
+                            color: AppTheme.surfaceCard,
+                            borderRadius:
+                                BorderRadius.circular(AppTheme.radiusMedium),
                           ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.amber.shade100,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.star, size: 16, color: Colors.amber),
-                            const SizedBox(width: 4),
-                            Text(
-                              cafe.rating.toString(),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.black87,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-
-                  // Distance and Address
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined, color: AppTheme.primaryGreen, size: 18),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${GeoDistanceUtil.formatDistance(distKm)} dari lokasi Anda',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.primaryGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    cafe.address,
-                    style: const TextStyle(fontSize: 14, color: AppTheme.textMuted),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Open Google Maps Button
-                  InkWell(
-                    onTap: () async {
-                      final url = Uri.parse(
-                        'https://www.google.com/maps/search/?api=1&query=${cafe.latitude},${cafe.longitude}',
-                      );
-                      if (await canLaunchUrl(url)) {
-                        await launchUrl(url, mode: LaunchMode.externalApplication);
-                      }
-                    },
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        Icon(Icons.directions_outlined, color: Colors.blue, size: 18),
-                        SizedBox(width: 6),
-                        Text(
-                          'Petunjuk Arah (Buka di Google Maps)',
-                          style: TextStyle(
-                            color: Colors.blue,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-                  const Divider(),
-                  const SizedBox(height: 14),
-
-                  // Ketersediaan Ampas Kopi Box
-                  const Text(
-                    'Ketersediaan Ampas Kopi',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textDark,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surfaceGreen.withOpacity(0.4),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppTheme.lightGreen.withOpacity(0.5)),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: const BoxDecoration(
-                                color: AppTheme.primaryGreen,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(Icons.compost, color: Colors.white, size: 24),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Stok Siap Diambil Saat Ini',
-                                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                                  ),
-                                  Text(
-                                    '${cafe.availableStockKg} Kilogram',
-                                    style: const TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.primaryGreen,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: cafe.isFree ? Colors.green.shade100 : Colors.amber.shade100,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                CurrencyFormatter.formatPrice(cafe.pricePerKg),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: cafe.isFree ? Colors.green.shade800 : Colors.brown.shade800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        const Divider(height: 1),
-                        const SizedBox(height: 14),
-
-                        // Specs
-                        _buildSpecRow(
-                          icon: Icons.grain_rounded,
-                          title: 'Kondisi Ampas',
-                          value: cafe.condition.label,
-                          description: cafe.condition.description,
-                        ),
-                        const SizedBox(height: 10),
-                        _buildSpecRow(
-                          icon: Icons.shopping_bag_outlined,
-                          title: 'Ketentuan Wadah',
-                          value: cafe.requiresContainer
-                              ? 'Bawa wadah / ember / karung sendiri'
-                              : 'Wadah disediakan cafe',
-                          description: 'Membantu mengurangi sampah plastik sekali pakai.',
-                        ),
-                        const SizedBox(height: 10),
-                        _buildSpecRow(
-                          icon: Icons.access_time_rounded,
-                          title: 'Jam Operasional / Pengambilan',
-                          value: cafe.openingHours,
-                          description: 'Disarankan mengambil sebelum cafe tutup.',
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // Tentang Cafe & Kontak
-                  const Text(
-                    'Tentang Cafe & Penanganan Limbah',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textDark,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    cafe.description,
-                    style: const TextStyle(fontSize: 14, height: 1.5, color: AppTheme.textDark),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Info PIC
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
-                    child: Row(
-                      children: [
-                        const CircleAvatar(
-                          backgroundColor: AppTheme.lightCoffee,
-                          child: Icon(Icons.person, color: Colors.white),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                cafe.ownerName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: const BoxDecoration(
+                                  color: AppTheme.textPrimary,
+                                  shape: BoxShape.circle,
                                 ),
                               ),
+                              const SizedBox(width: 7),
                               Text(
-                                'Pengelola Cafe • ${cafe.phone}',
-                                style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                                cafe.hasStock ? 'Buka sekarang' : 'Stok habis',
+                                style: AppTheme.body(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppTheme.textPrimary,
+                                ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      Positioned(
+                        top: 14,
+                        right: 14,
+                        child: GestureDetector(
+                          onTap: () async {
+                            final nowFavorite =
+                                await cafeProvider.toggleFavoriteCafe(
+                              cafe.id,
+                              userId: auth.currentUser.id,
+                            );
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: AppTheme.textPrimary,
+                                content: Text(
+                                  nowFavorite
+                                      ? '$primaryName disimpan ke cafe favorit.'
+                                      : '$primaryName dihapus dari cafe favorit.',
+                                  style: AppTheme.body(
+                                    color: AppTheme.surfaceCard,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: AppTheme.surfaceCard,
+                              borderRadius:
+                                  BorderRadius.circular(AppTheme.radiusMedium),
+                            ),
+                            child: Icon(
+                              isFavorite
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              size: 18,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                ),
 
-                  const SizedBox(height: 30),
-                ],
-              ),
+                const SizedBox(height: 20),
+
+                Text(
+                  'MITRA SIRKULAR',
+                  style: AppTheme.body(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimary,
+                  ).copyWith(letterSpacing: 0.5),
+                ),
+                const SizedBox(height: 6),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        primaryName,
+                        style: AppTheme.displaySerif(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 88),
+                      height: 29,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceSand,
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusSmall),
+                      ),
+                      child: Text(
+                        PurnaFormatUtils.formatDistance(distKm),
+                        style: AppTheme.body(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  areaSubtitle,
+                  style: AppTheme.body(
+                    fontSize: 13.5,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                // Two summary stat boxes: #F0E3C8 & #F8ECC6
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 83,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surfaceWarm,
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusMedium),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Stok tersedia',
+                              style: AppTheme.body(
+                                fontSize: 12,
+                                color: AppTheme.textMuted,
+                              ),
+                            ),
+                            Text(
+                              PurnaFormatUtils.formatWeight(
+                                cafe.availableStockKg,
+                              ),
+                              style: AppTheme.body(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Container(
+                        height: 83,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.accentGoldSoft,
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusMedium),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Kondisi ampas',
+                              style: AppTheme.body(
+                                fontSize: 12,
+                                color: AppTheme.textMuted,
+                              ),
+                            ),
+                            Text(
+                              _shortCondition(cafe.condition),
+                              style: AppTheme.displaySerif(
+                                fontSize: 25,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 24),
+
+                Text(
+                  'Tentang ampas',
+                  style: AppTheme.displaySerif(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  cafe.description,
+                  style: AppTheme.body(
+                    fontSize: 13.5,
+                    color: AppTheme.textMuted,
+                    height: 1.55,
+                  ),
+                ),
+
+                const SizedBox(height: 22),
+
+                Text(
+                  cafe.requiresContainer
+                      ? 'Bawa wadah sendiri untuk mengambil ampas.'
+                      : 'Wadah pengambilan sudah disiapkan oleh cafe.',
+                  style: AppTheme.body(
+                    fontSize: 12.5,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                Text(
+                  cafe.address,
+                  style: AppTheme.body(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Jakarta Pusat • DKI Jakarta',
+                  style: AppTheme.body(
+                    fontSize: 12.5,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Pengambilan ${cafe.openingHours} WIB',
+                  style: AppTheme.body(
+                    fontSize: 12.5,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
-    );
-  }
-
-  Widget _buildSpecRow({
-    required IconData icon,
-    required String title,
-    required String value,
-    required String description,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 20, color: AppTheme.primaryGreen),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      bottomNavigationBar: PurnaStickyBottomBar(
+        backgroundColor: AppTheme.surfaceBottomBar,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
-                title,
-                style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    PurnaFormatUtils.formatRupiah(cafe.pricePerKg),
+                    style: AppTheme.body(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    cafe.isFree ? 'ampas gratis' : 'per kilogram',
+                    style: AppTheme.body(
+                      fontSize: 11.5,
+                      color: AppTheme.textMuted,
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                value,
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-              ),
-              Text(
-                description,
-                style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+              const SizedBox(width: 18),
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: cafe.hasStock
+                          ? AppTheme.primaryBrown
+                          : AppTheme.borderDefault,
+                      foregroundColor: cafe.hasStock
+                          ? AppTheme.surfaceCard
+                          : AppTheme.textMuted,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusMedium),
+                      ),
+                    ),
+                    onPressed: cafe.hasStock
+                        ? () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    SchedulePickupView(cafeId: cafe.id),
+                              ),
+                            );
+                          }
+                        : null,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            cafe.hasStock ? 'Jadwalkan ambil' : 'Stok habis',
+                            style: AppTheme.body(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: cafe.hasStock
+                                  ? AppTheme.surfaceCard
+                                  : AppTheme.textMuted,
+                            ),
+                          ),
+                          if (cafe.hasStock) ...[
+                            const SizedBox(width: 8),
+                            const Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 18,
+                              color: AppTheme.surfaceCard,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
