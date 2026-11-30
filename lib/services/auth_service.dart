@@ -45,7 +45,11 @@ class CafeRegistrationDraft {
   String get fullAddress =>
       city.trim().isEmpty ? address.trim() : '${address.trim()}, ${city.trim()}';
 
-  String get openingHours => '$openTime - $closeTime';
+  String get openingHours {
+    String cleanTime(String raw) =>
+        raw.replaceAll(RegExp(r'\s*WIB\s*$', caseSensitive: false), '').trim();
+    return '${cleanTime(openTime)}–${cleanTime(closeTime)}';
+  }
 
   Map<String, dynamic> toJson() {
     return {
@@ -396,6 +400,7 @@ class AuthService {
                   'Authorization': 'Bearer $token',
               },
               body: jsonEncode({
+                'userId': currentUser.id,
                 'name': name.trim(),
                 'email': normalizedEmail,
                 'phone': phone.trim(),
@@ -470,6 +475,7 @@ class AuthService {
                   'Authorization': 'Bearer $token',
               },
               body: jsonEncode({
+                'userId': currentUser.id,
                 'currentPassword': currentPassword,
                 'newPassword': newPassword,
               }),
@@ -517,5 +523,64 @@ class AuthService {
       success: true,
       message: 'Kata sandi berhasil diperbarui.',
     );
+  }
+
+  Future<UserProfile> updatePreferences({
+    required UserProfile currentUser,
+    bool? notifPickup,
+    bool? dailyStockReminder,
+    String? token,
+  }) async {
+    final nextNotif = notifPickup ?? currentUser.notifPickup;
+    final nextReminder = dailyStockReminder ?? currentUser.dailyStockReminder;
+    var updatedUser = currentUser.copyWith(
+      notifPickup: nextNotif,
+      dailyStockReminder: nextReminder,
+    );
+
+    if (useRemoteApi) {
+      try {
+        final uri = Uri.parse('${ApiService.baseUrl}/users/preferences');
+        final response = await http
+            .put(
+              uri,
+              headers: {
+                'Content-Type': 'application/json',
+                if (token != null && token.isNotEmpty)
+                  'Authorization': 'Bearer $token',
+              },
+              body: jsonEncode({
+                'userId': currentUser.id,
+                'notifPickup': nextNotif,
+                'dailyStockReminder': nextReminder,
+              }),
+            )
+            .timeout(const Duration(seconds: 6));
+
+        if (response.statusCode == 200) {
+          final body = jsonDecode(response.body) as Map<String, dynamic>;
+          if (body['user'] is Map<String, dynamic>) {
+            updatedUser =
+                UserProfile.fromJson(body['user'] as Map<String, dynamic>);
+          }
+        }
+      } catch (e) {
+        debugPrint('AuthService.updatePreferences remote fallback: $e');
+      }
+    }
+
+    final accounts = await _loadLocalAccounts();
+    final idx = accounts.indexWhere((a) => a['id'] == currentUser.id);
+    if (idx != -1) {
+      accounts[idx]['notifPickup'] = updatedUser.notifPickup;
+      accounts[idx]['dailyStockReminder'] = updatedUser.dailyStockReminder;
+      await _saveLocalAccounts(accounts);
+    }
+
+    await saveSession(
+      user: updatedUser,
+      token: token ?? 'local-jwt-${updatedUser.id}',
+    );
+    return updatedUser;
   }
 }

@@ -112,13 +112,18 @@ class _EditProfileViewState extends State<EditProfileView> {
         final cleanedHours = _openingHoursController.text
             .replaceAll('WIB', '')
             .trim();
+        final typedName = _cafeNameController.text.trim();
+        final existingArea = activeCafe.name.contains('·')
+            ? activeCafe.name.split('·').last.trim()
+            : 'Menteng';
+        final resolvedName = typedName.contains('·')
+            ? typedName
+            : '$typedName · ${existingArea.isEmpty ? 'Menteng' : existingArea}';
         await cafeProvider.updateCafeDetails(
           activeCafe.copyWith(
             ownerName: _nameController.text.trim(),
             phone: _phoneController.text.trim(),
-            name: _cafeNameController.text.trim().contains('·')
-                ? _cafeNameController.text.trim()
-                : '${_cafeNameController.text.trim()} · Menteng',
+            name: resolvedName,
             address: _cafeAddressController.text.trim(),
             openingHours:
                 cleanedHours.isEmpty ? activeCafe.openingHours : cleanedHours,

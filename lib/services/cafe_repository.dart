@@ -74,6 +74,8 @@ class CafeRepository {
         );
       }
 
+      await syncFavoritesForUser('user-pemupuk-001');
+
       _initialized = true;
     } catch (e) {
       debugPrint('Error initializing CafeRepository: $e');
@@ -125,6 +127,16 @@ class CafeRepository {
   }
 
   // --- Favorite Cafes CRUD ---
+  Future<List<String>> syncFavoritesForUser(String userId) async {
+    final key = userId.trim().isEmpty ? 'user-pemupuk-001' : userId;
+    final remoteFavs = await ApiService.fetchFavorites(key);
+    if (remoteFavs != null) {
+      _favoritesByUser[key] = remoteFavs;
+      await _saveFavoritesToPrefs();
+    }
+    return getFavoriteCafeIds(userId: key);
+  }
+
   List<String> getFavoriteCafeIds({String userId = 'user-pemupuk-001'}) {
     final key = userId.trim().isEmpty ? 'user-pemupuk-001' : userId;
     return List.unmodifiable(_favoritesByUser[key] ?? const []);
@@ -218,14 +230,25 @@ class CafeRepository {
 
   Future<void> addPickupRequest(PickupRequestModel request) async {
     _pickups.insert(0, request);
-    // Deduct stock from cafe
-    final cafe = getCafeById(request.cafeId);
-    if (cafe != null) {
-      final newStock = (cafe.availableStockKg - request.quantityKg).clamp(0.0, 99999.0);
-      await updateCafe(cafe.copyWith(availableStockKg: newStock));
+    // Deduct stock locally; backend POST /api/pickups atomically deducts stock on Supabase.
+    final cafeIndex = _cafes.indexWhere((c) => c.id == request.cafeId);
+    CafeModel? updatedLocalCafe;
+    if (cafeIndex != -1) {
+      final cafe = _cafes[cafeIndex];
+      final newStock =
+          (cafe.availableStockKg - request.quantityKg).clamp(0.0, 99999.0);
+      updatedLocalCafe = cafe.copyWith(
+        availableStockKg: newStock,
+        updatedAt: DateTime.now(),
+      );
+      _cafes[cafeIndex] = updatedLocalCafe;
+      await _saveCafesToPrefs();
     }
     await _savePickupsToPrefs();
-    await ApiService.createPickupRequest(request);
+    final ok = await ApiService.createPickupRequest(request);
+    if (!ok && updatedLocalCafe != null) {
+      await ApiService.updateCafe(updatedLocalCafe);
+    }
   }
 
   Future<void> updatePickupStatus(String requestId, PickupStatus status) async {
@@ -244,21 +267,29 @@ class CafeRepository {
     final request = _pickups[index];
     if (request.status == PickupStatus.cancelled) return;
 
-    final cafe = getCafeById(request.cafeId);
-    if (cafe != null) {
+    final cafeIndex = _cafes.indexWhere((c) => c.id == request.cafeId);
+    CafeModel? restoredLocalCafe;
+    if (cafeIndex != -1) {
+      final cafe = _cafes[cafeIndex];
       final restoredStock =
           (cafe.availableStockKg + request.quantityKg).clamp(0.0, 99999.0);
-      await updateCafe(
-        cafe.copyWith(
-          availableStockKg: restoredStock,
-          updatedAt: DateTime.now(),
-        ),
+      restoredLocalCafe = cafe.copyWith(
+        availableStockKg: restoredStock,
+        updatedAt: DateTime.now(),
       );
+      _cafes[cafeIndex] = restoredLocalCafe;
+      await _saveCafesToPrefs();
     }
 
     _pickups[index] = request.copyWith(status: PickupStatus.cancelled);
     await _savePickupsToPrefs();
-    await ApiService.updatePickupStatus(requestId, PickupStatus.cancelled);
+    final ok = await ApiService.updatePickupStatus(
+      requestId,
+      PickupStatus.cancelled,
+    );
+    if (!ok && restoredLocalCafe != null) {
+      await ApiService.updateCafe(restoredLocalCafe);
+    }
   }
 
   Future<void> adjustPickupWeight(String requestId, double actualWeightKg) async {

@@ -105,7 +105,10 @@ function calculateDistanceKm(lat1, lon1, lat2, lon2) {
 }
 
 // --- DB Row <-> Flutter JSON Mappers ---
+const fallbackPreferences = {};
+
 function mapUserRow(row) {
+  const prefs = fallbackPreferences[row.id] || {};
   return {
     id: row.id,
     name: row.name,
@@ -114,6 +117,14 @@ function mapUserRow(row) {
     role: row.role,
     domicile: row.domicile || 'Menteng, Jakarta Pusat',
     associatedCafeId: row.associated_cafe_id || null,
+    notifPickup:
+      row.notif_pickup != null
+        ? Boolean(row.notif_pickup)
+        : prefs.notifPickup ?? true,
+    dailyStockReminder:
+      row.daily_stock_reminder != null
+        ? Boolean(row.daily_stock_reminder)
+        : prefs.dailyStockReminder ?? true,
   };
 }
 
@@ -692,7 +703,7 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 
 app.post('/api/auth/change-password', async (req, res) => {
   try {
-    const userId = parseUserIdFromAuthHeader(req) || req.body.userId;
+    const userId = req.body.userId || parseUserIdFromAuthHeader(req);
     const { currentPassword, newPassword } = req.body;
 
     if (!userId || !currentPassword || !newPassword) {
@@ -738,7 +749,7 @@ app.post('/api/auth/change-password', async (req, res) => {
 
 app.put('/api/users/profile', async (req, res) => {
   try {
-    const userId = parseUserIdFromAuthHeader(req) || req.body.userId;
+    const userId = req.body.userId || parseUserIdFromAuthHeader(req);
     const { name, email, phone, domicile } = req.body;
     const normalizedEmail = email ? String(email).trim().toLowerCase() : undefined;
 
@@ -774,6 +785,47 @@ app.put('/api/users/profile', async (req, res) => {
     if (phone != null) userRow.phone = String(phone).trim();
     if (domicile != null) userRow.domicile = String(domicile).trim();
     return res.json({ user: mapUserRow(userRow) });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+app.put('/api/users/preferences', async (req, res) => {
+  try {
+    const userId = req.body.userId || parseUserIdFromAuthHeader(req);
+    const { notifPickup, dailyStockReminder } = req.body;
+
+    if (!userId) {
+      return res.status(401).json({ message: 'Sesi pengguna tidak ditemukan.' });
+    }
+
+    const current = fallbackPreferences[userId] || {};
+    fallbackPreferences[userId] = {
+      notifPickup:
+        notifPickup != null ? Boolean(notifPickup) : current.notifPickup ?? true,
+      dailyStockReminder:
+        dailyStockReminder != null
+          ? Boolean(dailyStockReminder)
+          : current.dailyStockReminder ?? true,
+    };
+
+    if (dbReady && supabase) {
+      const { data } = await supabase
+        .from('users')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle();
+      if (data) {
+        return res.json({ user: mapUserRow(data) });
+      }
+    }
+
+    const userRow = fallbackUsers.find((u) => u.id === userId);
+    if (userRow) {
+      return res.json({ user: mapUserRow(userRow) });
+    }
+
+    return res.json({ preferences: fallbackPreferences[userId] });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
@@ -1105,7 +1157,7 @@ app.post('/api/pickups', async (req, res) => {
   }
 });
 
-app.put('/api/pickups/:id/status', async (req, res) => {
+async function handleUpdatePickupStatus(req, res) {
   try {
     const { status } = req.body;
     const validStatuses = ['pending', 'accepted', 'completed', 'cancelled'];
@@ -1165,7 +1217,10 @@ app.put('/api/pickups/:id/status', async (req, res) => {
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
-});
+}
+
+app.put('/api/pickups/:id/status', handleUpdatePickupStatus);
+app.patch('/api/pickups/:id/status', handleUpdatePickupStatus);
 
 // --- FAVORITES ROUTES ---
 

@@ -5,6 +5,10 @@ import 'package:purna_seduh/core/utils/currency_formatter.dart';
 import 'package:purna_seduh/core/utils/distance_calculator.dart';
 import 'package:purna_seduh/models/cafe_model.dart';
 import 'package:purna_seduh/models/pickup_request_model.dart';
+import 'package:purna_seduh/models/user_profile.dart';
+import 'package:purna_seduh/services/auth_service.dart';
+import 'package:purna_seduh/services/cafe_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('PurnaSeduh Domain & Utility Unit Tests', () {
@@ -118,6 +122,72 @@ void main() {
 
       expect(co2Saved, equals(40.0)); // 100 * 0.40
       expect(compostProduced, equals(60.0)); // 100 * 0.60
+    });
+
+    test('UserProfile preferences persist across sessions via AuthService', () async {
+      SharedPreferences.setMockInitialValues({});
+      AuthService.useRemoteApi = false;
+      addTearDown(() => AuthService.useRemoteApi = true);
+
+      final service = AuthService();
+      final initialUser = UserProfile(
+        id: 'user-pemupuk-001',
+        name: 'Ayu Lestari',
+        email: 'ayu@contoh.id',
+        phone: '0812 3456 7890',
+        role: UserRole.fertilizerMaker,
+      );
+
+      final updated = await service.updatePreferences(
+        currentUser: initialUser,
+        notifPickup: false,
+        dailyStockReminder: false,
+      );
+
+      expect(updated.notifPickup, isFalse);
+      expect(updated.dailyStockReminder, isFalse);
+
+      final restored = await service.restoreSession();
+      expect(restored.user?.notifPickup, isFalse);
+      expect(restored.user?.dailyStockReminder, isFalse);
+    });
+
+    test('CafeRepository deducts and restores stock cleanly on pickup create/cancel', () async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = CafeRepository();
+      await repo.init();
+
+      final initialCafe = repo.getCafeById('cafe-001');
+      expect(initialCafe, isNotNull);
+      final startingStock = initialCafe!.availableStockKg;
+
+      final req = PickupRequestModel(
+        id: '#PS-TEST-01',
+        cafeId: 'cafe-001',
+        cafeName: initialCafe.name,
+        cafeAddress: initialCafe.address,
+        cafePhone: initialCafe.phone,
+        buyerName: 'Ayu Lestari',
+        buyerPhone: '0812 3456 7890',
+        buyerId: 'user-pemupuk-001',
+        buyerEmail: 'ayu@contoh.id',
+        quantityKg: 2.0,
+        pricePerKg: initialCafe.pricePerKg,
+        totalPrice: 2.0 * initialCafe.pricePerKg,
+        pickupDate: DateTime(2026, 11, 30),
+      );
+
+      await repo.addPickupRequest(req);
+      expect(
+        repo.getCafeById('cafe-001')!.availableStockKg,
+        equals((startingStock - 2.0).clamp(0.0, 99999.0)),
+      );
+
+      await repo.cancelPickupAndRestoreStock('#PS-TEST-01');
+      expect(
+        repo.getCafeById('cafe-001')!.availableStockKg,
+        equals(startingStock),
+      );
     });
   });
 }

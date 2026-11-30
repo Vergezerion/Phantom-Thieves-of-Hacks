@@ -8,6 +8,8 @@ class UserProfile {
   final UserRole role;
   final String? associatedCafeId;
   final String domicile;
+  final bool notifPickup;
+  final bool dailyStockReminder;
 
   UserProfile({
     required this.id,
@@ -17,6 +19,8 @@ class UserProfile {
     required this.role,
     this.associatedCafeId,
     this.domicile = 'Menteng, Jakarta Pusat',
+    this.notifPickup = true,
+    this.dailyStockReminder = true,
   });
 
   bool get isCafeOwner => role == UserRole.cafeOwner;
@@ -37,6 +41,12 @@ class UserProfile {
       associatedCafeId:
           (json['associatedCafeId'] ?? json['associated_cafe_id'])?.toString(),
       domicile: (json['domicile'] ?? 'Menteng, Jakarta Pusat').toString(),
+      notifPickup:
+          (json['notifPickup'] ?? json['notif_pickup']) as bool? ?? true,
+      dailyStockReminder:
+          (json['dailyStockReminder'] ?? json['daily_stock_reminder'])
+                  as bool? ??
+              true,
     );
   }
 
@@ -49,6 +59,8 @@ class UserProfile {
       'role': role == UserRole.cafeOwner ? 'cafeOwner' : 'fertilizerMaker',
       'associatedCafeId': associatedCafeId,
       'domicile': domicile,
+      'notifPickup': notifPickup,
+      'dailyStockReminder': dailyStockReminder,
     };
   }
 
@@ -60,6 +72,8 @@ class UserProfile {
     UserRole? role,
     String? associatedCafeId,
     String? domicile,
+    bool? notifPickup,
+    bool? dailyStockReminder,
   }) {
     return UserProfile(
       id: id ?? this.id,
@@ -69,6 +83,8 @@ class UserProfile {
       role: role ?? this.role,
       associatedCafeId: associatedCafeId ?? this.associatedCafeId,
       domicile: domicile ?? this.domicile,
+      notifPickup: notifPickup ?? this.notifPickup,
+      dailyStockReminder: dailyStockReminder ?? this.dailyStockReminder,
     );
   }
 }
