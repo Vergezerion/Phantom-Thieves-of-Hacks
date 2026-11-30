@@ -5,22 +5,12 @@ const express = require('express');
 const cors = require('cors');
 const { createClient } = require('@supabase/supabase-js');
 const { v4: uuidv4 } = require('uuid');
-const { createClient } = require('@supabase/supabase-js');
-
-require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
-
-// Initialize Supabase Client
-const supabaseUrl = process.env.SUPABASE_URL || 'https://your-project.supabase.co';
-const supabaseKey = process.env.SUPABASE_KEY || 'your-supabase-key';
-const supabase = createClient(supabaseUrl, supabaseKey);
-
-console.log('✅ Supabase client initialized');
 
 // --- Supabase Client Initialization ---
 const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
@@ -223,8 +213,8 @@ app.get('/api/cafes', (req, res) => {
       results = results.filter(c => c.distanceKm <= maxRadiusKm);
     }
 
-      results.sort((a, b) => a.distanceKm - b.distanceKm);
-    }
+    results.sort((a, b) => a.distanceKm - b.distanceKm);
+  }
 
   // Keyword search
   if (search) {
@@ -277,9 +267,9 @@ app.post('/api/cafes', (req, res) => {
     imageUrl
   } = req.body;
 
-    if (!name || !ownerName || !phone || !address || latitude == null || longitude == null) {
-      return res.status(400).json({ error: 'Field wajib tidak lengkap' });
-    }
+  if (!name || !ownerName || !phone || !address || latitude == null || longitude == null) {
+    return res.status(400).json({ error: 'Field wajib tidak lengkap' });
+  }
 
   const newCafe = {
     id: `cafe-${uuidv4().substring(0, 8)}`,
@@ -338,10 +328,10 @@ app.post('/api/pickups', (req, res) => {
     return res.status(404).json({ error: 'Cafe tidak ditemukan' });
   }
 
-    const qty = parseFloat(quantityKg || 0);
-    if (qty <= 0) {
-      return res.status(400).json({ error: 'Jumlah kilogram harus lebih dari 0' });
-    }
+  const qty = parseFloat(quantityKg || 0);
+  if (qty <= 0) {
+    return res.status(400).json({ error: 'Jumlah kilogram harus lebih dari 0' });
+  }
 
   const newPickup = {
     id: `pickup-${uuidv4().substring(0, 8)}`,
@@ -413,5 +403,9 @@ app.get('/api/impact', (req, res) => {
 app.listen(PORT, () => {
   console.log(`☕ PurnaSeduh API server running on port ${PORT}`);
   console.log(`📡 Health check: http://localhost:${PORT}/api/health`);
-  await checkAndSeedDatabase();
+  if (supabase) {
+    console.log('✅ Supabase client initialized');
+  } else {
+    console.warn('⚠️  Supabase tidak terkonfigurasi — berjalan tanpa database.');
+  }
 });
