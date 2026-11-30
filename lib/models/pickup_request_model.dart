@@ -8,6 +8,8 @@ class PickupRequestModel {
   final String cafePhone;
   final String buyerName;
   final String buyerPhone;
+  final String? buyerId;
+  final String? buyerEmail;
   final double quantityKg;
   final double totalPrice;
   final DateTime pickupDate;
@@ -28,6 +30,8 @@ class PickupRequestModel {
     required this.cafePhone,
     required this.buyerName,
     required this.buyerPhone,
+    this.buyerId,
+    this.buyerEmail,
     required this.quantityKg,
     required this.totalPrice,
     required this.pickupDate,
@@ -44,6 +48,26 @@ class PickupRequestModel {
             (quantityKg > 0 ? totalPrice / quantityKg : 0.0);
 
   double get effectiveQuantityKg => actualQuantityKg ?? quantityKg;
+
+  bool belongsToUser({
+    required String userId,
+    required String userEmail,
+    required String userName,
+  }) {
+    if (buyerId != null && buyerId!.isNotEmpty) {
+      return buyerId == userId;
+    }
+    if (buyerEmail != null && buyerEmail!.isNotEmpty) {
+      return buyerEmail!.trim().toLowerCase() ==
+          userEmail.trim().toLowerCase();
+    }
+    // Fallback kompatibilitas tiket seed demo lama tanpa buyerId di localStorage
+    if (userId == 'user-pemupuk-001' &&
+        (id == '#PS-0031' || id == '#PS-0028')) {
+      return true;
+    }
+    return buyerName.trim().toLowerCase() == userName.trim().toLowerCase();
+  }
 
   String get displayCode {
     if (id.startsWith('#PS-')) return id;
@@ -88,6 +112,8 @@ class PickupRequestModel {
     String? cafePhone,
     String? buyerName,
     String? buyerPhone,
+    String? buyerId,
+    String? buyerEmail,
     double? quantityKg,
     double? totalPrice,
     DateTime? pickupDate,
@@ -108,6 +134,8 @@ class PickupRequestModel {
       cafePhone: cafePhone ?? this.cafePhone,
       buyerName: buyerName ?? this.buyerName,
       buyerPhone: buyerPhone ?? this.buyerPhone,
+      buyerId: buyerId ?? this.buyerId,
+      buyerEmail: buyerEmail ?? this.buyerEmail,
       quantityKg: quantityKg ?? this.quantityKg,
       totalPrice: totalPrice ?? this.totalPrice,
       pickupDate: pickupDate ?? this.pickupDate,
@@ -131,6 +159,8 @@ class PickupRequestModel {
       'cafePhone': cafePhone,
       'buyerName': buyerName,
       'buyerPhone': buyerPhone,
+      'buyerId': buyerId,
+      'buyerEmail': buyerEmail,
       'quantityKg': quantityKg,
       'totalPrice': totalPrice,
       'pickupDate': pickupDate.toIso8601String(),
@@ -179,6 +209,8 @@ class PickupRequestModel {
       cafePhone: json['cafePhone'] ?? '',
       buyerName: json['buyerName'] ?? '',
       buyerPhone: json['buyerPhone'] ?? '',
+      buyerId: json['buyerId'],
+      buyerEmail: json['buyerEmail'],
       quantityKg: qty,
       totalPrice: total,
       pickupDate: json['pickupDate'] != null

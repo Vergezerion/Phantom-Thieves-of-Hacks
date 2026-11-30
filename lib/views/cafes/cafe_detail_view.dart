@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/app_theme.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/cafe_provider.dart';
 import '../../providers/location_provider.dart';
 import '../auth/auth_shell.dart';
@@ -22,8 +23,6 @@ class CafeDetailView extends StatefulWidget {
 }
 
 class _CafeDetailViewState extends State<CafeDetailView> {
-  bool _isFavorite = false;
-
   String _shortCondition(CoffeeGroundCondition condition) {
     switch (condition) {
       case CoffeeGroundCondition.wet:
@@ -37,6 +36,7 @@ class _CafeDetailViewState extends State<CafeDetailView> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
     final cafeProvider = context.watch<CafeProvider>();
     final locationProvider = context.watch<LocationProvider>();
     final cafe = cafeProvider.getCafeById(widget.cafeId);
@@ -71,6 +71,10 @@ class _CafeDetailViewState extends State<CafeDetailView> {
     final primaryName = nameParts.first.trim();
     final areaSubtitle =
         nameParts.length > 1 ? nameParts.last.trim() : 'Jakarta Pusat';
+    final isFavorite = cafeProvider.isCafeFavorite(
+      cafe.id,
+      userId: auth.currentUser.id,
+    );
 
     return Scaffold(
       backgroundColor: AppTheme.bgCream,
@@ -135,8 +139,27 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                         top: 14,
                         right: 14,
                         child: GestureDetector(
-                          onTap: () {
-                            setState(() => _isFavorite = !_isFavorite);
+                          onTap: () async {
+                            final nowFavorite =
+                                await cafeProvider.toggleFavoriteCafe(
+                              cafe.id,
+                              userId: auth.currentUser.id,
+                            );
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: AppTheme.textPrimary,
+                                content: Text(
+                                  nowFavorite
+                                      ? '$primaryName disimpan ke cafe favorit.'
+                                      : '$primaryName dihapus dari cafe favorit.',
+                                  style: AppTheme.body(
+                                    color: AppTheme.surfaceCard,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            );
                           },
                           child: Container(
                             width: 36,
@@ -147,7 +170,7 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                                   BorderRadius.circular(AppTheme.radiusMedium),
                             ),
                             child: Icon(
-                              _isFavorite
+                              isFavorite
                                   ? Icons.favorite_rounded
                                   : Icons.favorite_border_rounded,
                               size: 18,
@@ -400,6 +423,7 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                           ? AppTheme.surfaceCard
                           : AppTheme.textMuted,
                       elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius:
                             BorderRadius.circular(AppTheme.radiusMedium),
@@ -416,28 +440,32 @@ class _CafeDetailViewState extends State<CafeDetailView> {
                             );
                           }
                         : null,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          cafe.hasStock ? 'Jadwalkan ambil' : 'Stok habis',
-                          style: AppTheme.body(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: cafe.hasStock
-                                ? AppTheme.surfaceCard
-                                : AppTheme.textMuted,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            cafe.hasStock ? 'Jadwalkan ambil' : 'Stok habis',
+                            style: AppTheme.body(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: cafe.hasStock
+                                  ? AppTheme.surfaceCard
+                                  : AppTheme.textMuted,
+                            ),
                           ),
-                        ),
-                        if (cafe.hasStock) ...[
-                          const SizedBox(width: 10),
-                          const Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 18,
-                            color: AppTheme.surfaceCard,
-                          ),
+                          if (cafe.hasStock) ...[
+                            const SizedBox(width: 8),
+                            const Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 18,
+                              color: AppTheme.surfaceCard,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

@@ -110,6 +110,8 @@ class _SchedulePickupViewState extends State<SchedulePickupView> {
       cafePhone: cafe.phone,
       buyerName: auth.currentUser.name,
       buyerPhone: auth.currentUser.phone,
+      buyerId: auth.currentUser.id,
+      buyerEmail: auth.currentUser.email,
       quantityKg: qty,
       pricePerKg: cafe.pricePerKg,
       totalPrice: totalPrice,

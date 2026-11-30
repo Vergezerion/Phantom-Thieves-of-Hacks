@@ -95,4 +95,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Akun saya'), findsOneWidget);
   });
+
+  testWidgets(
+      'New Pemupuk account sees clean Penjemputan saya and can favorite a cafe',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    SharedPreferences.setMockInitialValues({
+      'purnaseduh_session_user_v1': jsonEncode({
+        'id': 'user-pemupuk-baru',
+        'name': 'Pemupuk Baru',
+        'email': 'baru@contoh.id',
+        'phone': '0811 2222 3333',
+        'role': 'fertilizerMaker',
+        'domicile': 'Menteng, Jakarta Pusat',
+      }),
+      'purnaseduh_session_token_v1': 'local-jwt-baru',
+    });
+
+    await tester.pumpWidget(const PurnaSeduhApp());
+    await tester.pumpAndSettle();
+
+    // Open CafeDetailView (P02) and toggle favorite
+    await tester.ensureVisible(find.text('Lihat cafe'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lihat cafe'));
+    await tester.pumpAndSettle();
+    expect(find.text('Detail cafe'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.favorite_border_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+
+    // Navigate back to P01 then check Penjemputan saya (P04) is isolated
+    await tester.tap(find.byType(PurnaBackButton));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Penjemputan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Belum ada penjemputan aktif'), findsOneWidget);
+  });
 }

@@ -89,6 +89,7 @@ class _MapExplorerViewState extends State<MapExplorerView> {
     final filteredCafes = cafeProvider.getFilteredCafes(
       userLocation: userLoc,
       maxRadiusKm: maxRadius,
+      userId: auth.currentUser.id,
     );
 
     final ownCafe = cafeProvider.getCafeById(auth.activeCafeId);
@@ -865,6 +866,12 @@ class _ExploreFilterSheet extends StatelessWidget {
                   label: 'Gratis saja',
                   isSelected: cafeProvider.onlyFree,
                   onTap: () => cafeProvider.toggleOnlyFree(!cafeProvider.onlyFree),
+                ),
+                PurnaSelectableChip(
+                  label: 'Favorit saya',
+                  isSelected: cafeProvider.onlyFavorites,
+                  onTap: () => cafeProvider
+                      .toggleOnlyFavorites(!cafeProvider.onlyFavorites),
                 ),
               ],
             ),
