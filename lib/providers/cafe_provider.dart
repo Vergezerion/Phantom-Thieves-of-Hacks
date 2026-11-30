@@ -20,6 +20,9 @@ class CafeProvider extends ChangeNotifier {
   bool _onlyHasStock = false;
   bool _onlyFree = false;
   bool _onlyFavorites = false;
+  CompostUseCase? _selectedUseCase;
+  bool _onlyCommunityHub = false;
+  GroundSource? _selectedGroundSource;
   CafeModel? _selectedCafe;
 
   List<CafeModel> get allCafes => _allCafes;
@@ -29,6 +32,9 @@ class CafeProvider extends ChangeNotifier {
   bool get onlyHasStock => _onlyHasStock;
   bool get onlyFree => _onlyFree;
   bool get onlyFavorites => _onlyFavorites;
+  CompostUseCase? get selectedUseCase => _selectedUseCase;
+  bool get onlyCommunityHub => _onlyCommunityHub;
+  GroundSource? get selectedGroundSource => _selectedGroundSource;
   CafeModel? get selectedCafe => _selectedCafe;
 
   CafeProvider() {
@@ -74,6 +80,21 @@ class CafeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setSelectedUseCase(CompostUseCase? useCase) {
+    _selectedUseCase = useCase;
+    notifyListeners();
+  }
+
+  void toggleOnlyCommunityHub(bool value) {
+    _onlyCommunityHub = value;
+    notifyListeners();
+  }
+
+  void setSelectedGroundSource(GroundSource? source) {
+    _selectedGroundSource = source;
+    notifyListeners();
+  }
+
   void toggleOnlyFavorites(bool value) {
     _onlyFavorites = value;
     notifyListeners();
@@ -114,6 +135,14 @@ class CafeProvider extends ChangeNotifier {
 
       // Free filter
       if (_onlyFree && !cafe.isFree) return false;
+
+      // Use-case filter (ShareWaste)
+      if (_selectedUseCase != null && !cafe.suitableFor.contains(_selectedUseCase)) {
+        return false;
+      }
+
+      // Community Hub filter (ShareWaste)
+      if (_onlyCommunityHub && !cafe.isCommunityHub) return false;
 
       // Favorite filter
       if (_onlyFavorites && !_repo.isFavoriteCafe(cafe.id, userId: userId)) {
@@ -170,12 +199,18 @@ class CafeProvider extends ChangeNotifier {
     required double newStockKg,
     required CoffeeGroundCondition condition,
     required double pricePerKg,
+    List<CompostUseCase>? suitableFor,
+    bool? isContaminationFree,
+    bool? isCommunityHub,
   }) async {
     await _repo.updateCafeStock(
       cafeId: cafeId,
       newStockKg: newStockKg,
       condition: condition,
       pricePerKg: pricePerKg,
+      suitableFor: suitableFor,
+      isContaminationFree: isContaminationFree,
+      isCommunityHub: isCommunityHub,
     );
     _allCafes = _repo.getAllCafes();
     if (_selectedCafe?.id == cafeId) {

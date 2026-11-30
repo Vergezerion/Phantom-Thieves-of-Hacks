@@ -107,3 +107,58 @@ extension SubscriptionFrequencyExtension on SubscriptionFrequency {
     }
   }
 }
+
+enum CompostUseCase {
+  compost,
+  vermicompost,
+  bsfMaggot,
+  mushroomMedia,
+}
+
+extension CompostUseCaseExtension on CompostUseCase {
+  String get label {
+    switch (this) {
+      case CompostUseCase.compost:
+        return 'Kompos Aerob';
+      case CompostUseCase.vermicompost:
+        return 'Vermikompos (Cacing)';
+      case CompostUseCase.bsfMaggot:
+        return 'Pakan Maggot BSF';
+      case CompostUseCase.mushroomMedia:
+        return 'Media Jamur';
+    }
+  }
+}
+
+/// Tipe kemurnian / sumber ampas kopi yang ditandai oleh kafe.
+enum GroundSource {
+  espressoPure, // Espresso murni
+  coldBrew,       // Cold brew
+  filterPaper,    // Campur filter kertas
+  chaff,          // Campur chaff / kulit ari
+}
+
+extension GroundSourceExtension on GroundSource {
+  String get label {
+    switch (this) {
+      case GroundSource.espressoPure:
+        return 'Espresso Murni';
+      case GroundSource.coldBrew:
+        return 'Cold Brew';
+      case GroundSource.filterPaper:
+        return 'Campur Filter Kertas';
+      case GroundSource.chaff:
+        return 'Campur Chaff/Kulit Ari';
+    }
+  }
+}
+
+/// Checklist bebas kontaminan untuk staf kafe sebelum stok dipublikasikan.
+class ContaminationChecklist {
+  static const List<String> items = [
+    'Bebas tisu / tissue',
+    'Bebas sedotan plastik',
+    'Bebas puntung rokok',
+    'Bebas sisa susu / sirup',
+  ];
+}

@@ -19,6 +19,10 @@ class CafeModel {
   final String imageUrl;
   final double rating;
   final DateTime updatedAt;
+  final List<CompostUseCase> suitableFor;
+  final bool isContaminationFree;
+  final bool isCommunityHub;
+  final GroundSource groundSource;
 
   CafeModel({
     required this.id,
@@ -37,7 +41,13 @@ class CafeModel {
     this.imageUrl = '',
     this.rating = 4.8,
     DateTime? updatedAt,
-  }) : updatedAt = updatedAt ?? DateTime.now();
+    List<CompostUseCase>? suitableFor,
+    this.isContaminationFree = true,
+    this.isCommunityHub = false,
+    this.groundSource = GroundSource.espressoPure,
+  })  : updatedAt = updatedAt ?? DateTime.now(),
+        suitableFor = suitableFor ??
+            const [CompostUseCase.compost, CompostUseCase.vermicompost];
 
   LatLng get location => LatLng(latitude, longitude);
 
@@ -65,6 +75,10 @@ class CafeModel {
     String? imageUrl,
     double? rating,
     DateTime? updatedAt,
+    List<CompostUseCase>? suitableFor,
+    bool? isContaminationFree,
+    bool? isCommunityHub,
+    GroundSource? groundSource,
   }) {
     return CafeModel(
       id: id ?? this.id,
@@ -83,6 +97,10 @@ class CafeModel {
       imageUrl: imageUrl ?? this.imageUrl,
       rating: rating ?? this.rating,
       updatedAt: updatedAt ?? this.updatedAt,
+      suitableFor: suitableFor ?? this.suitableFor,
+      isContaminationFree: isContaminationFree ?? this.isContaminationFree,
+      isCommunityHub: isCommunityHub ?? this.isCommunityHub,
+      groundSource: groundSource ?? this.groundSource,
     );
   }
 
@@ -104,6 +122,10 @@ class CafeModel {
       'imageUrl': imageUrl,
       'rating': rating,
       'updatedAt': updatedAt.toIso8601String(),
+      'suitableFor': suitableFor.map((e) => e.name).toList(),
+      'isContaminationFree': isContaminationFree,
+      'isCommunityHub': isCommunityHub,
+      'groundSource': groundSource.name,
     };
   }
 
@@ -137,6 +159,21 @@ class CafeModel {
       updatedAt: json['updatedAt'] != null
           ? DateTime.tryParse(json['updatedAt']) ?? DateTime.now()
           : DateTime.now(),
+      suitableFor: (json['suitableFor'] as List<dynamic>?)
+              ?.map((item) => CompostUseCase.values.firstWhere(
+                    (e) => e.name == item,
+                    orElse: () => CompostUseCase.compost,
+                  ))
+              .toList() ??
+          const [CompostUseCase.compost, CompostUseCase.vermicompost],
+      isContaminationFree: json['isContaminationFree'] as bool? ?? true,
+      isCommunityHub: json['isCommunityHub'] as bool? ?? false,
+      groundSource: json['groundSource'] != null
+          ? GroundSource.values.firstWhere(
+                (e) => e.name == json['groundSource'],
+                orElse: () => GroundSource.espressoPure,
+              )
+          : GroundSource.espressoPure,
     );
   }
 }

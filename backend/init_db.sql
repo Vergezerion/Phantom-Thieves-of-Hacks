@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS cafes (
     image_url TEXT,
     rating NUMERIC(2, 1) DEFAULT 4.8,
     is_verified BOOLEAN DEFAULT TRUE,
+    -- Use-case tagging: kompos aerob, vermikompos, maggot BSF, media jamur
+    suitable_for TEXT[] DEFAULT ARRAY['compost','vermicompost']::TEXT[],
+    -- Checklist bebas kontaminan (tisu, sedotan, puntung, susu/sirup)
+    is_contamination_free BOOLEAN DEFAULT TRUE,
+    -- Titik kumpul komunitas (drop-off untuk kafe kecil < 2 kg/hari)
+    is_community_hub BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
