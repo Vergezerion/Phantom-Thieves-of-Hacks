@@ -4,16 +4,16 @@ class AppConstants {
   static const String appName = 'PurnaSeduh';
   static const String appTagline = 'Ubah Ampas Kopi Menjadi Pupuk Kaya Nutrisi';
 
-  // Default coordinate (Monas, Jakarta as fallback when GPS is not active)
-  static const LatLng defaultLocation = LatLng(-6.175392, 106.827153);
+  // Default coordinate (Menteng, Jakarta Pusat as fallback when GPS is not active)
+  static const LatLng defaultLocation = LatLng(-6.1944, 106.8374);
 
   // CO2 conversion factor: 1 kg spent coffee grounds diverted from landfill ~ 0.4 kg CO2e saved
   static const double co2SavedPerKgCoffee = 0.40;
   // Compost conversion: 1 kg ampas kopi menghasilkan ~0.6 kg pupuk organik
   static const double compostProducedPerKgCoffee = 0.60;
 
-  // Search radius options in kilometers
-  static const List<double> radiusOptions = [1.0, 3.0, 5.0, 10.0, 25.0];
+  // Search radius options in kilometers (matches Figma chips: 1 km, 3 km, 5 km, 10 km)
+  static const List<double> radiusOptions = [1.0, 3.0, 5.0, 10.0];
 }
 
 enum UserRole {

@@ -19,6 +19,7 @@ class CafeProvider extends ChangeNotifier {
   CafeSortOption _sortOption = CafeSortOption.nearest;
   bool _onlyHasStock = false;
   bool _onlyFree = false;
+  bool _onlyFavorites = false;
   CafeModel? _selectedCafe;
 
   List<CafeModel> get allCafes => _allCafes;
@@ -27,6 +28,7 @@ class CafeProvider extends ChangeNotifier {
   CafeSortOption get sortOption => _sortOption;
   bool get onlyHasStock => _onlyHasStock;
   bool get onlyFree => _onlyFree;
+  bool get onlyFavorites => _onlyFavorites;
   CafeModel? get selectedCafe => _selectedCafe;
 
   CafeProvider() {
@@ -72,10 +74,33 @@ class CafeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void toggleOnlyFavorites(bool value) {
+    _onlyFavorites = value;
+    notifyListeners();
+  }
+
+  bool isCafeFavorite(String cafeId, {String userId = 'user-pemupuk-001'}) {
+    return _repo.isFavoriteCafe(cafeId, userId: userId);
+  }
+
+  List<String> getFavoriteCafeIds({String userId = 'user-pemupuk-001'}) {
+    return _repo.getFavoriteCafeIds(userId: userId);
+  }
+
+  Future<bool> toggleFavoriteCafe(
+    String cafeId, {
+    String userId = 'user-pemupuk-001',
+  }) async {
+    final result = await _repo.toggleFavoriteCafe(cafeId, userId: userId);
+    notifyListeners();
+    return result;
+  }
+
   /// Get filtered & sorted cafes according to user's GPS location and radius
   List<CafeModel> getFilteredCafes({
     required LatLng userLocation,
     required double maxRadiusKm,
+    String userId = 'user-pemupuk-001',
   }) {
     var filtered = _allCafes.where((cafe) {
       // Radius filter: maxRadiusKm <= 0 means all distances
@@ -89,6 +114,11 @@ class CafeProvider extends ChangeNotifier {
 
       // Free filter
       if (_onlyFree && !cafe.isFree) return false;
+
+      // Favorite filter
+      if (_onlyFavorites && !_repo.isFavoriteCafe(cafe.id, userId: userId)) {
+        return false;
+      }
 
       // Search query filter
       if (_searchQuery.trim().isNotEmpty) {
@@ -123,6 +153,15 @@ class CafeProvider extends ChangeNotifier {
     await _repo.addCafe(newCafe);
     _allCafes = _repo.getAllCafes();
     _selectedCafe = newCafe;
+    notifyListeners();
+  }
+
+  Future<void> updateCafeDetails(CafeModel updatedCafe) async {
+    await _repo.updateCafe(updatedCafe);
+    _allCafes = _repo.getAllCafes();
+    if (_selectedCafe?.id == updatedCafe.id) {
+      _selectedCafe = _repo.getCafeById(updatedCafe.id);
+    }
     notifyListeners();
   }
 
