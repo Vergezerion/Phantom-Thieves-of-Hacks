@@ -20,6 +20,34 @@ class UserProfile {
   bool get isCafeOwner => role == UserRole.cafeOwner;
   bool get isFertilizerMaker => role == UserRole.fertilizerMaker;
 
+  factory UserProfile.fromJson(Map<String, dynamic> json) {
+    final roleRaw = (json['role'] ?? 'fertilizerMaker').toString();
+    final parsedRole = (roleRaw == 'cafeOwner' || roleRaw == 'cafe_owner')
+        ? UserRole.cafeOwner
+        : UserRole.fertilizerMaker;
+
+    return UserProfile(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      email: (json['email'] ?? '').toString(),
+      phone: (json['phone'] ?? '').toString(),
+      role: parsedRole,
+      associatedCafeId:
+          (json['associatedCafeId'] ?? json['associated_cafe_id'])?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'email': email,
+      'phone': phone,
+      'role': role == UserRole.cafeOwner ? 'cafeOwner' : 'fertilizerMaker',
+      'associatedCafeId': associatedCafeId,
+    };
+  }
+
   UserProfile copyWith({
     String? id,
     String? name,
