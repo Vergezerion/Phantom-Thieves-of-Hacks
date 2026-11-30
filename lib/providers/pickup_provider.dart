@@ -51,6 +51,12 @@ class PickupProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> cancelPickup(String requestId) async {
+    await _repo.cancelPickupAndRestoreStock(requestId);
+    _pickups = _repo.getAllPickups();
+    notifyListeners();
+  }
+
   Future<void> adjustPickupWeight(String requestId, double actualWeightKg) async {
     await _repo.adjustPickupWeight(requestId, actualWeightKg);
     _pickups = _repo.getAllPickups();

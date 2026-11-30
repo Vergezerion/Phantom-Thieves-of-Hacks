@@ -372,4 +372,149 @@ class AuthService {
       message: 'Tautan pemulihan sudah dikirim.',
     );
   }
+
+  Future<AuthResult> updateUserProfile({
+    required UserProfile currentUser,
+    required String name,
+    required String email,
+    required String phone,
+    String? domicile,
+    String? token,
+  }) async {
+    final normalizedEmail = email.trim().toLowerCase();
+
+    if (useRemoteApi) {
+      try {
+        final uri = Uri.parse('${ApiService.baseUrl}/users/profile');
+        final response = await http
+            .put(
+              uri,
+              headers: {
+                'Content-Type': 'application/json',
+                if (token != null && token.isNotEmpty)
+                  'Authorization': 'Bearer $token',
+              },
+              body: jsonEncode({
+                'name': name.trim(),
+                'email': normalizedEmail,
+                'phone': phone.trim(),
+                if (domicile != null) 'domicile': domicile.trim(),
+              }),
+            )
+            .timeout(const Duration(seconds: 6));
+
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        if (response.statusCode == 200) {
+          final updated =
+              UserProfile.fromJson(body['user'] as Map<String, dynamic>);
+          await saveSession(user: updated, token: token ?? '');
+          return AuthResult(success: true, user: updated, token: token);
+        }
+        return AuthResult(
+          success: false,
+          message: (body['message'] ?? 'Gagal memperbarui profil.').toString(),
+        );
+      } catch (e) {
+        debugPrint('AuthService.updateUserProfile remote error: $e');
+        if (!allowLocalFallback) {
+          return const AuthResult(
+            success: false,
+            message: 'Tidak dapat terhubung ke server.',
+          );
+        }
+      }
+    }
+
+    await Future.delayed(const Duration(milliseconds: 180));
+    final accounts = await _loadLocalAccounts();
+    final idx = accounts.indexWhere((a) => a['id'] == currentUser.id);
+    if (idx != -1) {
+      accounts[idx]['name'] = name.trim();
+      accounts[idx]['email'] = normalizedEmail;
+      accounts[idx]['phone'] = phone.trim();
+      if (domicile != null) {
+        accounts[idx]['domicile'] = domicile.trim();
+      }
+      await _saveLocalAccounts(accounts);
+    }
+
+    final updatedUser = currentUser.copyWith(
+      name: name.trim(),
+      email: normalizedEmail,
+      phone: phone.trim(),
+      domicile: domicile?.trim() ?? currentUser.domicile,
+    );
+    await saveSession(
+      user: updatedUser,
+      token: token ?? 'local-jwt-${updatedUser.id}',
+    );
+    return AuthResult(success: true, user: updatedUser, token: token);
+  }
+
+  Future<AuthResult> changePassword({
+    required UserProfile currentUser,
+    required String currentPassword,
+    required String newPassword,
+    String? token,
+  }) async {
+    if (useRemoteApi) {
+      try {
+        final uri = Uri.parse('${ApiService.baseUrl}/auth/change-password');
+        final response = await http
+            .post(
+              uri,
+              headers: {
+                'Content-Type': 'application/json',
+                if (token != null && token.isNotEmpty)
+                  'Authorization': 'Bearer $token',
+              },
+              body: jsonEncode({
+                'currentPassword': currentPassword,
+                'newPassword': newPassword,
+              }),
+            )
+            .timeout(const Duration(seconds: 6));
+
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        if (response.statusCode == 200) {
+          return const AuthResult(
+            success: true,
+            message: 'Kata sandi berhasil diperbarui.',
+          );
+        }
+        return AuthResult(
+          success: false,
+          message:
+              (body['message'] ?? 'Kata sandi saat ini tidak sesuai.').toString(),
+        );
+      } catch (e) {
+        debugPrint('AuthService.changePassword remote error: $e');
+        if (!allowLocalFallback) {
+          return const AuthResult(
+            success: false,
+            message: 'Tidak dapat terhubung ke server.',
+          );
+        }
+      }
+    }
+
+    await Future.delayed(const Duration(milliseconds: 180));
+    final accounts = await _loadLocalAccounts();
+    final idx = accounts.indexWhere((a) => a['id'] == currentUser.id);
+    if (idx != -1) {
+      if ((accounts[idx]['password'] ?? '').toString() != currentPassword) {
+        return const AuthResult(
+          success: false,
+          message: 'Kata sandi saat ini tidak sesuai.',
+        );
+      }
+      accounts[idx]['password'] = newPassword;
+      await _saveLocalAccounts(accounts);
+    }
+
+    return const AuthResult(
+      success: true,
+      message: 'Kata sandi berhasil diperbarui.',
+    );
+  }
 }

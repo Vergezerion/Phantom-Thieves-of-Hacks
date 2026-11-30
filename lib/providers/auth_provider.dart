@@ -153,6 +153,58 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<AuthResult> updateProfile({
+    required String name,
+    required String email,
+    required String phone,
+    String? domicile,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await _authService.updateUserProfile(
+      currentUser: _currentUser,
+      name: name,
+      email: email,
+      phone: phone,
+      domicile: domicile,
+      token: _authToken,
+    );
+
+    _isLoading = false;
+    if (result.success && result.user != null) {
+      _currentUser = result.user!;
+    } else if (!result.success) {
+      _errorMessage = result.message;
+    }
+    notifyListeners();
+    return result;
+  }
+
+  Future<AuthResult> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await _authService.changePassword(
+      currentUser: _currentUser,
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+      token: _authToken,
+    );
+
+    _isLoading = false;
+    if (!result.success) {
+      _errorMessage = result.message;
+    }
+    notifyListeners();
+    return result;
+  }
+
   void switchRole(UserRole newRole) {
     if (_currentUser.role != newRole) {
       _currentUser = _currentUser.copyWith(

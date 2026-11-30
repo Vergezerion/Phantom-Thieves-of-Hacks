@@ -8,9 +8,9 @@ import '../models/pickup_subscription_model.dart';
 import 'mock_data_service.dart';
 
 class CafeRepository {
-  static const String _cafesKey = 'purnaseduh_cafes';
-  static const String _pickupsKey = 'purnaseduh_pickups';
-  static const String _subscriptionsKey = 'purnaseduh_subscriptions';
+  static const String _cafesKey = 'purnaseduh_cafes_v2';
+  static const String _pickupsKey = 'purnaseduh_pickups_v2';
+  static const String _subscriptionsKey = 'purnaseduh_subscriptions_v2';
 
   static final CafeRepository _instance = CafeRepository._internal();
   factory CafeRepository() => _instance;
@@ -162,6 +162,29 @@ class CafeRepository {
       _pickups[index] = _pickups[index].copyWith(status: status);
       await _savePickupsToPrefs();
     }
+  }
+
+  Future<void> cancelPickupAndRestoreStock(String requestId) async {
+    final index = _pickups.indexWhere((p) => p.id == requestId);
+    if (index == -1) return;
+
+    final request = _pickups[index];
+    if (request.status == PickupStatus.cancelled) return;
+
+    final cafe = getCafeById(request.cafeId);
+    if (cafe != null) {
+      final restoredStock =
+          (cafe.availableStockKg + request.quantityKg).clamp(0.0, 99999.0);
+      await updateCafe(
+        cafe.copyWith(
+          availableStockKg: restoredStock,
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
+
+    _pickups[index] = request.copyWith(status: PickupStatus.cancelled);
+    await _savePickupsToPrefs();
   }
 
   Future<void> adjustPickupWeight(String requestId, double actualWeightKg) async {
