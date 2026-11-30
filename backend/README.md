@@ -31,6 +31,19 @@ Server akan berjalan di `http://localhost:3000`.
 
 ---
 
+## 🚀 Menghubungkan ke Supabase (Cloud PostgreSQL)
+
+1. Buat project baru di [Supabase](https://supabase.com/).
+2. Masuk ke menu **SQL Editor** di dashboard Supabase.
+3. Salin isi file `init_db.sql` lalu *Run* untuk membuat tabel dan memasukkan data dummy.
+4. Ambil **Connection String** (URI) dari **Project Settings > Database > Connection string > URI**.
+5. Salin `.env.example` menjadi `.env` di folder `backend/` dan masukkan URI Supabase ke variabel `DATABASE_URL`:
+   ```env
+   DATABASE_URL=postgresql://postgres:[YOUR-PASSWORD]@db.[YOUR-PROJECT-REF].supabase.co:5432/postgres
+   ```
+
+---
+
 ## 📡 Daftar Endpoint API
 
 | Method | Endpoint | Deskripsi |

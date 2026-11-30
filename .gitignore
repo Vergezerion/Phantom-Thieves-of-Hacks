@@ -1,4 +1,6 @@
-# Miscellaneous
+# Environment variables
+.env
+backend/.env
 *.class
 *.log
 *.pyc

@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const { v4: uuidv4 } = require('uuid');
-const { Pool } = require('pg');
+const { createClient } = require('@supabase/supabase-js');
 
 require('dotenv').config();
 
@@ -11,20 +11,12 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json());
 
-// PostgreSQL Connection Pool
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/purna_seduh'
-});
+// Initialize Supabase Client
+const supabaseUrl = process.env.SUPABASE_URL || 'https://your-project.supabase.co';
+const supabaseKey = process.env.SUPABASE_KEY || 'your-supabase-key';
+const supabase = createClient(supabaseUrl, supabaseKey);
 
-// Test DB Connection
-pool.connect((err, client, release) => {
-  if (err) {
-    console.error('❌ Database connection error:', err.stack);
-  } else {
-    console.log('✅ Connected to PostgreSQL database successfully');
-    release();
-  }
-});
+console.log('✅ Supabase client initialized');
 
 // --- Utility: Haversine Distance in Kilometers ---
 function calculateDistanceKm(lat1, lon1, lat2, lon2) {
@@ -47,7 +39,7 @@ function calculateDistanceKm(lat1, lon1, lat2, lon2) {
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
-    app: 'PurnaSeduh Backend API',
+    app: 'PurnaSeduh Backend API (Supabase)',
     version: '1.0.0',
     time: new Date().toISOString()
   });
@@ -58,29 +50,24 @@ app.get('/api/cafes', async (req, res) => {
   try {
     const { lat, lng, radius, search, condition, onlyStock } = req.query;
 
-    let query = 'SELECT * FROM cafes WHERE 1=1';
-    let params = [];
-    let paramIndex = 1;
+    let query = supabase.from('cafes').select('*');
 
     if (search) {
-      query += ` AND (name ILIKE $${paramIndex} OR address ILIKE $${paramIndex} OR description ILIKE $${paramIndex})`;
-      params.push(`%${search}%`);
-      paramIndex++;
+      query = query.or(`name.ilike.%${search}%,address.ilike.%${search}%,description.ilike.%${search}%`);
     }
 
     if (condition) {
-      query += ` AND condition = $${paramIndex}`;
-      params.push(condition);
-      paramIndex++;
+      query = query.eq('condition', condition);
     }
 
     if (onlyStock === 'true') {
-      query += ` AND available_stock_kg > 0`;
+      query = query.gt('available_stock_kg', 0);
     }
 
-    const { rows } = await pool.query(query, params);
+    const { data: rows, error } = await query;
+    if (error) throw error;
 
-    let results = rows.map(c => ({
+    let results = (rows || []).map(c => ({
       id: c.id,
       ownerId: c.owner_id,
       name: c.name,
@@ -127,10 +114,16 @@ app.get('/api/cafes', async (req, res) => {
 // 2. Get Cafe by ID
 app.get('/api/cafes/:id', async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT * FROM cafes WHERE id = $1', [req.params.id]);
-    if (rows.length === 0) {
+    const { data: rows, error } = await supabase
+      .from('cafes')
+      .select('*')
+      .eq('id', req.params.id);
+
+    if (error) throw error;
+    if (!rows || rows.length === 0) {
       return res.status(404).json({ error: 'Cafe tidak ditemukan' });
     }
+
     const c = rows[0];
     res.json({
       id: c.id,
@@ -181,29 +174,30 @@ app.post('/api/cafes', async (req, res) => {
     }
 
     const id = `cafe-${uuidv4().substring(0, 8)}`;
-    const query = `
-      INSERT INTO cafes (id, name, owner_name, phone, address, latitude, longitude, description, opening_hours, available_stock_kg, condition, price_per_kg, requires_container, image_url)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-      RETURNING *;
-    `;
-    const values = [
+    const newCafe = {
       id,
       name,
-      ownerName,
+      owner_name: ownerName,
       phone,
       address,
-      parseFloat(latitude),
-      parseFloat(longitude),
-      description || 'Cafe penyedia ampas kopi organik.',
-      openingHours || '08:00 - 22:00',
-      parseFloat(availableStockKg || 0),
-      condition || 'wet',
-      parseFloat(pricePerKg || 0),
-      requiresContainer !== false,
-      imageUrl || ''
-    ];
+      latitude: parseFloat(latitude),
+      longitude: parseFloat(longitude),
+      description: description || 'Cafe penyedia ampas kopi organik.',
+      opening_hours: openingHours || '08:00 - 22:00',
+      available_stock_kg: parseFloat(availableStockKg || 0),
+      condition: condition || 'wet',
+      price_per_kg: parseFloat(pricePerKg || 0),
+      requires_container: requiresContainer !== false,
+      image_url: imageUrl || '',
+      rating: 4.8
+    };
 
-    const { rows } = await pool.query(query, values);
+    const { data: rows, error } = await supabase
+      .from('cafes')
+      .insert([newCafe])
+      .select();
+
+    if (error) throw error;
     const c = rows[0];
     res.status(201).json({
       id: c.id,
@@ -235,23 +229,21 @@ app.put('/api/cafes/:id/stock', async (req, res) => {
     const { availableStockKg, condition, pricePerKg } = req.body;
     const { id } = req.params;
 
-    const query = `
-      UPDATE cafes
-      SET available_stock_kg = COALESCE($1, available_stock_kg),
-          condition          = COALESCE($2, condition),
-          price_per_kg       = COALESCE($3, price_per_kg),
-          updated_at         = NOW()
-      WHERE id = $4
-      RETURNING *;
-    `;
-    const { rows } = await pool.query(query, [
-      availableStockKg != null ? parseFloat(availableStockKg) : null,
-      condition || null,
-      pricePerKg != null ? parseFloat(pricePerKg) : null,
-      id
-    ]);
+    const updates = {
+      updated_at: new Date().toISOString()
+    };
+    if (availableStockKg != null) updates.available_stock_kg = parseFloat(availableStockKg);
+    if (condition) updates.condition = condition;
+    if (pricePerKg != null) updates.price_per_kg = parseFloat(pricePerKg);
 
-    if (rows.length === 0) {
+    const { data: rows, error } = await supabase
+      .from('cafes')
+      .update(updates)
+      .eq('id', id)
+      .select();
+
+    if (error) throw error;
+    if (!rows || rows.length === 0) {
       return res.status(404).json({ error: 'Cafe tidak ditemukan' });
     }
 
@@ -272,7 +264,6 @@ app.put('/api/cafes/:id/stock', async (req, res) => {
 
 // 5. Create Pickup Request
 app.post('/api/pickups', async (req, res) => {
-  const client = await pool.connect();
   try {
     const {
       cafeId,
@@ -289,44 +280,47 @@ app.post('/api/pickups', async (req, res) => {
       return res.status(400).json({ error: 'Jumlah kilogram harus lebih dari 0' });
     }
 
-    await client.query('BEGIN');
+    // 1. Get Cafe
+    const { data: cafeRows, error: cafeErr } = await supabase
+      .from('cafes')
+      .select('*')
+      .eq('id', cafeId);
 
-    // Check cafe and stock
-    const cafeRes = await client.query('SELECT * FROM cafes WHERE id = $1 FOR UPDATE', [cafeId]);
-    if (cafeRes.rows.length === 0) {
-      await client.query('ROLLBACK');
+    if (cafeErr) throw cafeErr;
+    if (!cafeRows || cafeRows.length === 0) {
       return res.status(404).json({ error: 'Cafe tidak ditemukan' });
     }
-    const cafe = cafeRes.rows[0];
+    const cafe = cafeRows[0];
 
-    const id = `pickup-${uuidv4().substring(0, 8)}`;
-    const insertPickupQuery = `
-      INSERT INTO pickup_requests (id, cafe_id, buyer_name, buyer_phone, quantity_kg, total_price, pickup_date, notes, status)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')
-      RETURNING *;
-    `;
-    const pickupValues = [
-      id,
-      cafeId,
-      buyerName,
-      buyerPhone,
-      qty,
-      parseFloat(totalPrice || 0),
-      pickupDate || new Date().toISOString(),
-      notes || ''
-    ];
+    // 2. Insert Pickup Request
+    const pickupId = `pickup-${uuidv4().substring(0, 8)}`;
+    const newPickup = {
+      id: pickupId,
+      cafe_id: cafeId,
+      buyer_name: buyerName,
+      buyer_phone: buyerPhone,
+      quantity_kg: qty,
+      total_price: parseFloat(totalPrice || 0),
+      pickup_date: pickupDate || new Date().toISOString(),
+      notes: notes || '',
+      status: 'pending'
+    };
 
-    const pickupRes = await client.query(insertPickupQuery, pickupValues);
+    const { data: pickupRows, error: pickupErr } = await supabase
+      .from('pickup_requests')
+      .insert([newPickup])
+      .select();
 
-    // Deduct stock
-    await client.query(
-      'UPDATE cafes SET available_stock_kg = GREATEST(available_stock_kg - $1, 0), updated_at = NOW() WHERE id = $2',
-      [qty, cafeId]
-    );
+    if (pickupErr) throw pickupErr;
 
-    await client.query('COMMIT');
+    // 3. Deduct Stock
+    const newStock = Math.max(0, parseFloat(cafe.available_stock_kg) - qty);
+    await supabase
+      .from('cafes')
+      .update({ available_stock_kg: newStock, updated_at: new Date().toISOString() })
+      .eq('id', cafeId);
 
-    const p = pickupRes.rows[0];
+    const p = pickupRows[0];
     res.status(201).json({
       id: p.id,
       cafeId: p.cafe_id,
@@ -343,11 +337,8 @@ app.post('/api/pickups', async (req, res) => {
       createdAt: p.created_at
     });
   } catch (err) {
-    await client.query('ROLLBACK');
     console.error('Error creating pickup:', err);
     res.status(500).json({ error: 'Gagal membuat permintaan penjemputan' });
-  } finally {
-    client.release();
   }
 });
 
@@ -355,25 +346,23 @@ app.post('/api/pickups', async (req, res) => {
 app.get('/api/pickups', async (req, res) => {
   try {
     const { cafeId } = req.query;
-    let query = `
-      SELECT p.*, c.name AS cafe_name, c.address AS cafe_address, c.phone AS cafe_phone
-      FROM pickup_requests p
-      JOIN cafes c ON p.cafe_id = c.id
-    `;
-    let params = [];
-    if (cafeId) {
-      query += ` WHERE p.cafe_id = $1`;
-      params.push(cafeId);
-    }
-    query += ` ORDER BY p.created_at DESC`;
+    let query = supabase
+      .from('pickup_requests')
+      .select('*, cafes(name, address, phone)');
 
-    const { rows } = await pool.query(query, params);
-    const results = rows.map(p => ({
+    if (cafeId) {
+      query = query.eq('cafe_id', cafeId);
+    }
+
+    const { data: rows, error } = await query.order('created_at', { ascending: false });
+    if (error) throw error;
+
+    const results = (rows || []).map(p => ({
       id: p.id,
       cafeId: p.cafe_id,
-      cafeName: p.cafe_name,
-      cafeAddress: p.cafe_address,
-      cafePhone: p.cafe_phone,
+      cafeName: p.cafes?.name || '',
+      cafeAddress: p.cafes?.address || '',
+      cafePhone: p.cafes?.phone || '',
       buyerName: p.buyer_name,
       buyerPhone: p.buyer_phone,
       quantityKg: parseFloat(p.quantity_kg),
@@ -393,7 +382,6 @@ app.get('/api/pickups', async (req, res) => {
 
 // 7. Update Pickup Status
 app.put('/api/pickups/:id/status', async (req, res) => {
-  const client = await pool.connect();
   try {
     const { status } = req.body;
     const { id } = req.params;
@@ -403,32 +391,43 @@ app.put('/api/pickups/:id/status', async (req, res) => {
       return res.status(400).json({ error: `Status tidak valid. Pilihan: ${validStatuses.join(', ')}` });
     }
 
-    await client.query('BEGIN');
+    // Get current pickup
+    const { data: pickupRows, error: fetchErr } = await supabase
+      .from('pickup_requests')
+      .select('*')
+      .eq('id', id);
 
-    const pickupRes = await client.query('SELECT * FROM pickup_requests WHERE id = $1 FOR UPDATE', [id]);
-    if (pickupRes.rows.length === 0) {
-      await client.query('ROLLBACK');
+    if (fetchErr) throw fetchErr;
+    if (!pickupRows || pickupRows.length === 0) {
       return res.status(404).json({ error: 'Permintaan penjemputan tidak ditemukan' });
     }
-    const pickup = pickupRes.rows[0];
+    const oldPickup = pickupRows[0];
 
-    const updateRes = await client.query(
-      'UPDATE pickup_requests SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
-      [status, id]
-    );
+    // Update status
+    const { data: updatedRows, error: updateErr } = await supabase
+      .from('pickup_requests')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .select();
 
-    // If completed, log eco impact
-    if (status === 'completed' && pickup.status !== 'completed') {
+    if (updateErr) throw updateErr;
+
+    // If status changed to completed, log eco impact
+    if (status === 'completed' && oldPickup.status !== 'completed') {
       const impactId = `impact-${uuidv4().substring(0, 8)}`;
-      const kg = parseFloat(pickup.quantity_kg);
-      await client.query(
-        'INSERT INTO eco_impact_logs (id, pickup_id, coffee_ground_kg, co2_saved_kg, compost_produced_kg) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING',
-        [impactId, id, kg, kg * 0.4, kg * 0.6]
-      );
+      const kg = parseFloat(oldPickup.quantity_kg);
+      await supabase
+        .from('eco_impact_logs')
+        .insert([{
+          id: impactId,
+          pickup_id: id,
+          coffee_ground_kg: kg,
+          co2_saved_kg: kg * 0.4,
+          compost_produced_kg: kg * 0.6
+        }]);
     }
 
-    await client.query('COMMIT');
-    const p = updateRes.rows[0];
+    const p = updatedRows[0];
     res.json({
       id: p.id,
       cafeId: p.cafe_id,
@@ -436,35 +435,42 @@ app.put('/api/pickups/:id/status', async (req, res) => {
       updatedAt: p.updated_at
     });
   } catch (err) {
-    await client.query('ROLLBACK');
     console.error('Error updating pickup status:', err);
     res.status(500).json({ error: 'Gagal memperbarui status penjemputan' });
-  } finally {
-    client.release();
   }
 });
 
 // 8. Eco Impact Metrics
 app.get('/api/impact', async (req, res) => {
   try {
-    const impactRes = await pool.query(`
-      SELECT 
-        COALESCE(SUM(coffee_ground_kg), 0) AS total_kg_recycled,
-        COALESCE(SUM(co2_saved_kg), 0) AS co2_saved_kg,
-        COALESCE(SUM(compost_produced_kg), 0) AS compost_produced_kg,
-        COUNT(*) AS total_pickups_count
-      FROM eco_impact_logs;
-    `);
+    const { data: impactRows, error: impactErr } = await supabase
+      .from('eco_impact_logs')
+      .select('coffee_ground_kg, co2_saved_kg, compost_produced_kg');
 
-    const cafesRes = await pool.query('SELECT COUNT(*) AS count FROM cafes');
+    if (impactErr) throw impactErr;
 
-    const impact = impactRes.rows[0];
+    const { count: cafesCount, error: cafeErr } = await supabase
+      .from('cafes')
+      .select('*', { count: 'exact', head: true });
+
+    if (cafeErr) throw cafeErr;
+
+    let totalKgRecycled = 0;
+    let co2SavedKg = 0;
+    let compostProducedKg = 0;
+
+    (impactRows || []).forEach(log => {
+      totalKgRecycled += parseFloat(log.coffee_ground_kg || 0);
+      co2SavedKg += parseFloat(log.co2_saved_kg || 0);
+      compostProducedKg += parseFloat(log.compost_produced_kg || 0);
+    });
+
     res.json({
-      totalKgRecycled: parseFloat(impact.total_kg_recycled),
-      co2SavedKg: parseFloat(impact.co2_saved_kg),
-      compostProducedKg: parseFloat(impact.compost_produced_kg),
-      totalPickupsCount: parseInt(impact.total_pickups_count, 10),
-      activePartnersCount: parseInt(cafesRes.rows[0].count, 10)
+      totalKgRecycled: parseFloat(totalKgRecycled.toFixed(2)),
+      co2SavedKg: parseFloat(co2SavedKg.toFixed(2)),
+      compostProducedKg: parseFloat(compostProducedKg.toFixed(2)),
+      totalPickupsCount: (impactRows || []).length,
+      activePartnersCount: cafesCount || 0
     });
   } catch (err) {
     console.error('Error fetching impact metrics:', err);
@@ -474,7 +480,7 @@ app.get('/api/impact', async (req, res) => {
 
 // Start Server
 app.listen(PORT, () => {
-  console.log(`☕ PurnaSeduh API server running on port ${PORT}`);
+  console.log(`☕ PurnaSeduh API server (Supabase) running on port ${PORT}`);
   console.log(`📡 Health check: http://localhost:${PORT}/api/health`);
   console.log(`📍 Nearby cafes endpoint: http://localhost:${PORT}/api/cafes?lat=-6.175&lng=106.827&radius=5`);
 });
