@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Queries / Database queries
+queries.sql
+backend/queries.sql
