@@ -1,5 +1,9 @@
+require('dotenv').config();
+
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
+const { createClient } = require('@supabase/supabase-js');
 const { v4: uuidv4 } = require('uuid');
 const { createClient } = require('@supabase/supabase-js');
 
@@ -18,20 +22,173 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 console.log('✅ Supabase client initialized');
 
-// --- Utility: Haversine Distance in Kilometers ---
+// --- Supabase Client Initialization ---
+const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+const supabaseKey = (process.env.SUPABASE_KEY || '').trim();
+
+const supabase =
+  supabaseUrl && supabaseKey
+    ? createClient(supabaseUrl, supabaseKey, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      })
+    : null;
+
+let dbReady = false;
+let dbErrorMessage = supabase ? null : 'SUPABASE_URL atau SUPABASE_KEY belum diatur di backend/.env';
+const schemaCapabilities = {
+  usersExtended: false,
+  pickupsExtended: false,
+  favoritesTable: false,
+};
+
+// --- Password & Token Helpers ---
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(password, storedHash) {
+  if (!storedHash) return false;
+  if (storedHash.startsWith('scrypt:')) {
+    const [, salt, original] = storedHash.split(':');
+    if (!salt || !original) return false;
+    const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+    return crypto.timingSafeEqual(Buffer.from(derived, 'hex'), Buffer.from(original, 'hex'));
+  }
+  if (storedHash.startsWith('sha256:')) {
+    const expected = storedHash.slice('sha256:'.length);
+    const actual = crypto.createHash('sha256').update(password).digest('hex');
+    return actual === expected;
+  }
+  return password === storedHash;
+}
+
+function createToken(user) {
+  const payload = Buffer.from(
+    JSON.stringify({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      iat: Date.now(),
+    })
+  ).toString('base64url');
+  return `ps-jwt-${payload}`;
+}
+
+function parseUserIdFromAuthHeader(req) {
+  const auth = req.headers.authorization || '';
+  if (!auth.startsWith('Bearer ')) return null;
+  const token = auth.slice('Bearer '.length).trim();
+  if (token.startsWith('ps-jwt-')) {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(token.slice('ps-jwt-'.length), 'base64url').toString('utf8')
+      );
+      return payload.id || null;
+    } catch (_) {
+      return null;
+    }
+  }
+  if (token.startsWith('local-jwt-')) {
+    return token.slice('local-jwt-'.length);
+  }
+  return null;
+}
+
+// --- Haversine Distance Utility ---
 function calculateDistanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371.0;
-  const dLat = (lat2 - lat1) * (Math.PI / 180.0);
-  const dLon = (lon2 - lon1) * (Math.PI / 180.0);
+  const dLat = ((lat2 - lat1) * Math.PI) / 180.0;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180.0;
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * (Math.PI / 180.0)) *
-      Math.cos(lat2 * (Math.PI / 180.0)) *
+    Math.cos((lat1 * Math.PI) / 180.0) *
+      Math.cos((lat2 * Math.PI) / 180.0) *
       Math.sin(dLon / 2) *
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
 }
+
+// --- In-Memory Database (Replace with PostgreSQL/PostGIS or MongoDB in Production) ---
+let cafes = [
+  {
+    id: 'cafe-001',
+    name: 'Kopi Kenangan Senja Sabang',
+    ownerName: 'Budi Santoso',
+    phone: '081234567890',
+    address: 'Jl. H. Agus Salim No. 24, Menteng, Jakarta Pusat',
+    latitude: -6.182412,
+    longitude: 106.824982,
+    description: 'Cafe estetik dengan produksi ampas kopi espresso 10-15 kg per hari. Dipisahkan dalam ember bersih.',
+    openingHours: '07:00 - 22:00',
+    availableStockKg: 14.5,
+    condition: 'wet', // wet | dry | mixedFilter
+    pricePerKg: 0,
+    requiresContainer: true,
+    imageUrl: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=600&q=80',
+    rating: 4.9,
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'cafe-002',
+    name: 'Titik Temu Coffee Kebon Sirih',
+    ownerName: 'Sarah Amalia',
+    phone: '081398765432',
+    address: 'Jl. Kebon Sirih No. 40, Jakarta Pusat',
+    latitude: -6.184310,
+    longitude: 106.829100,
+    description: 'Spesialis pour over & cold brew. Ampas kopi sudah dijemur setengah kering di rooftop.',
+    openingHours: '08:00 - 21:00',
+    availableStockKg: 9.0,
+    condition: 'dry',
+    pricePerKg: 0,
+    requiresContainer: true,
+    imageUrl: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=600&q=80',
+    rating: 4.8,
+    updatedAt: new Date().toISOString()
+  },
+  {
+    id: 'cafe-003',
+    name: 'Anomali Coffee Menteng',
+    ownerName: 'Hendra Gunawan',
+    phone: '081122334455',
+    address: 'Jl. Teuku Cik Ditiro No. 52, Menteng, Jakarta Pusat',
+    latitude: -6.198900,
+    longitude: 106.840200,
+    description: 'Roastery & Cafe dengan ampas kopi single origin berkualitas tinggi. Bebas kontaminasi gula/susu.',
+    openingHours: '07:30 - 23:00',
+    availableStockKg: 22.0,
+    condition: 'wet',
+    pricePerKg: 1000,
+    requiresContainer: false,
+    imageUrl: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=600&q=80',
+    rating: 4.7,
+    updatedAt: new Date().toISOString()
+  }
+];
+
+let pickups = [
+  {
+    id: 'pickup-001',
+    cafeId: 'cafe-001',
+    cafeName: 'Kopi Kenangan Senja Sabang',
+    cafeAddress: 'Jl. H. Agus Salim No. 24, Menteng, Jakarta Pusat',
+    cafePhone: '081234567890',
+    buyerName: 'Pak Joko (Komunitas Pupuk Organik)',
+    buyerPhone: '081900112233',
+    quantityKg: 10.0,
+    totalPrice: 0,
+    pickupDate: new Date(Date.now() - 2 * 86400000).toISOString(),
+    notes: 'Bawa 2 ember cat 20 liter.',
+    status: 'completed',
+    createdAt: new Date(Date.now() - 3 * 86400000).toISOString()
+  }
+];
 
 // --- Routes ---
 
@@ -39,448 +196,222 @@ function calculateDistanceKm(lat1, lon1, lat2, lon2) {
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
-    app: 'PurnaSeduh Backend API (Supabase)',
+    app: 'PurnaSeduh Backend API',
     version: '1.0.0',
     time: new Date().toISOString()
   });
 });
 
 // 1. Get all Cafes with optional GPS radius & keyword search
-app.get('/api/cafes', async (req, res) => {
-  try {
-    const { lat, lng, radius, search, condition, onlyStock } = req.query;
+app.get('/api/cafes', (req, res) => {
+  const { lat, lng, radius, search, condition, onlyStock } = req.query;
 
-    let query = supabase.from('cafes').select('*');
+  let results = [...cafes];
 
-    if (search) {
-      query = query.or(`name.ilike.%${search}%,address.ilike.%${search}%,description.ilike.%${search}%`);
+  // GPS Distance filtering
+  if (lat && lng) {
+    const userLat = parseFloat(lat);
+    const userLng = parseFloat(lng);
+    const maxRadiusKm = radius ? parseFloat(radius) : 0;
+
+    results = results.map(cafe => {
+      const distanceKm = calculateDistanceKm(userLat, userLng, cafe.latitude, cafe.longitude);
+      return { ...cafe, distanceKm: parseFloat(distanceKm.toFixed(2)) };
+    });
+
+    if (maxRadiusKm > 0) {
+      results = results.filter(c => c.distanceKm <= maxRadiusKm);
     }
-
-    if (condition) {
-      query = query.eq('condition', condition);
-    }
-
-    if (onlyStock === 'true') {
-      query = query.gt('available_stock_kg', 0);
-    }
-
-    const { data: rows, error } = await query;
-    if (error) throw error;
-
-    let results = (rows || []).map(c => ({
-      id: c.id,
-      ownerId: c.owner_id,
-      name: c.name,
-      ownerName: c.owner_name,
-      phone: c.phone,
-      address: c.address,
-      latitude: parseFloat(c.latitude),
-      longitude: parseFloat(c.longitude),
-      description: c.description,
-      openingHours: c.opening_hours,
-      availableStockKg: parseFloat(c.available_stock_kg),
-      condition: c.condition,
-      pricePerKg: parseFloat(c.price_per_kg),
-      requiresContainer: c.requires_container,
-      imageUrl: c.image_url,
-      rating: parseFloat(c.rating),
-      updatedAt: c.updated_at
-    }));
-
-    if (lat && lng) {
-      const userLat = parseFloat(lat);
-      const userLng = parseFloat(lng);
-      const maxRadiusKm = radius ? parseFloat(radius) : 0;
-
-      results = results.map(cafe => {
-        const distanceKm = calculateDistanceKm(userLat, userLng, cafe.latitude, cafe.longitude);
-        return { ...cafe, distanceKm: parseFloat(distanceKm.toFixed(2)) };
-      });
-
-      if (maxRadiusKm > 0) {
-        results = results.filter(c => c.distanceKm <= maxRadiusKm);
-      }
 
       results.sort((a, b) => a.distanceKm - b.distanceKm);
     }
 
-    res.json(results);
-  } catch (err) {
-    console.error('Error fetching cafes:', err);
-    res.status(500).json({ error: 'Gagal mengambil data cafe' });
+  // Keyword search
+  if (search) {
+    const q = search.toLowerCase();
+    results = results.filter(
+      c =>
+        c.name.toLowerCase().includes(q) ||
+        c.address.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q)
+    );
   }
+
+  // Condition filter
+  if (condition) {
+    results = results.filter(c => c.condition === condition);
+  }
+
+  // Has stock filter
+  if (onlyStock === 'true') {
+    results = results.filter(c => c.availableStockKg > 0);
+  }
+
+  res.json(results);
 });
 
 // 2. Get Cafe by ID
-app.get('/api/cafes/:id', async (req, res) => {
-  try {
-    const { data: rows, error } = await supabase
-      .from('cafes')
-      .select('*')
-      .eq('id', req.params.id);
-
-    if (error) throw error;
-    if (!rows || rows.length === 0) {
-      return res.status(404).json({ error: 'Cafe tidak ditemukan' });
-    }
-
-    const c = rows[0];
-    res.json({
-      id: c.id,
-      ownerId: c.owner_id,
-      name: c.name,
-      ownerName: c.owner_name,
-      phone: c.phone,
-      address: c.address,
-      latitude: parseFloat(c.latitude),
-      longitude: parseFloat(c.longitude),
-      description: c.description,
-      openingHours: c.opening_hours,
-      availableStockKg: parseFloat(c.available_stock_kg),
-      condition: c.condition,
-      pricePerKg: parseFloat(c.price_per_kg),
-      requiresContainer: c.requires_container,
-      imageUrl: c.image_url,
-      rating: parseFloat(c.rating),
-      updatedAt: c.updated_at
-    });
-  } catch (err) {
-    console.error('Error fetching cafe detail:', err);
-    res.status(500).json({ error: 'Gagal mengambil detail cafe' });
+app.get('/api/cafes/:id', (req, res) => {
+  const cafe = cafes.find(c => c.id === req.params.id);
+  if (!cafe) {
+    return res.status(404).json({ error: 'Cafe tidak ditemukan' });
   }
+  res.json(cafe);
 });
 
 // 3. Register New Cafe
-app.post('/api/cafes', async (req, res) => {
-  try {
-    const {
-      name,
-      ownerName,
-      phone,
-      address,
-      latitude,
-      longitude,
-      description,
-      openingHours,
-      availableStockKg,
-      condition,
-      pricePerKg,
-      requiresContainer,
-      imageUrl
-    } = req.body;
+app.post('/api/cafes', (req, res) => {
+  const {
+    name,
+    ownerName,
+    phone,
+    address,
+    latitude,
+    longitude,
+    description,
+    openingHours,
+    availableStockKg,
+    condition,
+    pricePerKg,
+    requiresContainer,
+    imageUrl
+  } = req.body;
 
     if (!name || !ownerName || !phone || !address || latitude == null || longitude == null) {
       return res.status(400).json({ error: 'Field wajib tidak lengkap' });
     }
 
-    const id = `cafe-${uuidv4().substring(0, 8)}`;
-    const newCafe = {
-      id,
-      name,
-      owner_name: ownerName,
-      phone,
-      address,
-      latitude: parseFloat(latitude),
-      longitude: parseFloat(longitude),
-      description: description || 'Cafe penyedia ampas kopi organik.',
-      opening_hours: openingHours || '08:00 - 22:00',
-      available_stock_kg: parseFloat(availableStockKg || 0),
-      condition: condition || 'wet',
-      price_per_kg: parseFloat(pricePerKg || 0),
-      requires_container: requiresContainer !== false,
-      image_url: imageUrl || '',
-      rating: 4.8
-    };
+  const newCafe = {
+    id: `cafe-${uuidv4().substring(0, 8)}`,
+    name,
+    ownerName,
+    phone,
+    address,
+    latitude: parseFloat(latitude),
+    longitude: parseFloat(longitude),
+    description: description || 'Cafe penyedia ampas kopi organik.',
+    openingHours: openingHours || '08:00 - 22:00',
+    availableStockKg: parseFloat(availableStockKg || 0),
+    condition: condition || 'wet',
+    pricePerKg: parseFloat(pricePerKg || 0),
+    requiresContainer: requiresContainer !== false,
+    imageUrl: imageUrl || '',
+    rating: 4.8,
+    updatedAt: new Date().toISOString()
+  };
 
-    const { data: rows, error } = await supabase
-      .from('cafes')
-      .insert([newCafe])
-      .select();
-
-    if (error) throw error;
-    const c = rows[0];
-    res.status(201).json({
-      id: c.id,
-      name: c.name,
-      ownerName: c.owner_name,
-      phone: c.phone,
-      address: c.address,
-      latitude: parseFloat(c.latitude),
-      longitude: parseFloat(c.longitude),
-      description: c.description,
-      openingHours: c.opening_hours,
-      availableStockKg: parseFloat(c.available_stock_kg),
-      condition: c.condition,
-      pricePerKg: parseFloat(c.price_per_kg),
-      requiresContainer: c.requires_container,
-      imageUrl: c.image_url,
-      rating: parseFloat(c.rating),
-      updatedAt: c.updated_at
-    });
-  } catch (err) {
-    console.error('Error registering cafe:', err);
-    res.status(500).json({ error: 'Gagal mendaftarkan cafe' });
-  }
+  cafes.unshift(newCafe);
+  res.status(201).json(newCafe);
 });
 
 // 4. Update Cafe Stock
-app.put('/api/cafes/:id/stock', async (req, res) => {
-  try {
-    const { availableStockKg, condition, pricePerKg } = req.body;
-    const { id } = req.params;
+app.put('/api/cafes/:id/stock', (req, res) => {
+  const { availableStockKg, condition, pricePerKg } = req.body;
+  const cafe = cafes.find(c => c.id === req.params.id);
 
-    const updates = {
-      updated_at: new Date().toISOString()
-    };
-    if (availableStockKg != null) updates.available_stock_kg = parseFloat(availableStockKg);
-    if (condition) updates.condition = condition;
-    if (pricePerKg != null) updates.price_per_kg = parseFloat(pricePerKg);
-
-    const { data: rows, error } = await supabase
-      .from('cafes')
-      .update(updates)
-      .eq('id', id)
-      .select();
-
-    if (error) throw error;
-    if (!rows || rows.length === 0) {
-      return res.status(404).json({ error: 'Cafe tidak ditemukan' });
-    }
-
-    const c = rows[0];
-    res.json({
-      id: c.id,
-      name: c.name,
-      availableStockKg: parseFloat(c.available_stock_kg),
-      condition: c.condition,
-      pricePerKg: parseFloat(c.price_per_kg),
-      updatedAt: c.updated_at
-    });
-  } catch (err) {
-    console.error('Error updating stock:', err);
-    res.status(500).json({ error: 'Gagal memperbarui stok' });
+  if (!cafe) {
+    return res.status(404).json({ error: 'Cafe tidak ditemukan' });
   }
+
+  if (availableStockKg != null) cafe.availableStockKg = parseFloat(availableStockKg);
+  if (condition) cafe.condition = condition;
+  if (pricePerKg != null) cafe.pricePerKg = parseFloat(pricePerKg);
+  cafe.updatedAt = new Date().toISOString();
+
+  res.json(cafe);
 });
 
 // 5. Create Pickup Request
-app.post('/api/pickups', async (req, res) => {
-  try {
-    const {
-      cafeId,
-      buyerName,
-      buyerPhone,
-      quantityKg,
-      totalPrice,
-      pickupDate,
-      notes
-    } = req.body;
+app.post('/api/pickups', (req, res) => {
+  const {
+    cafeId,
+    buyerName,
+    buyerPhone,
+    quantityKg,
+    totalPrice,
+    pickupDate,
+    notes
+  } = req.body;
+
+  const cafe = cafes.find(c => c.id === cafeId);
+  if (!cafe) {
+    return res.status(404).json({ error: 'Cafe tidak ditemukan' });
+  }
 
     const qty = parseFloat(quantityKg || 0);
     if (qty <= 0) {
       return res.status(400).json({ error: 'Jumlah kilogram harus lebih dari 0' });
     }
 
-    // 1. Get Cafe
-    const { data: cafeRows, error: cafeErr } = await supabase
-      .from('cafes')
-      .select('*')
-      .eq('id', cafeId);
+  const newPickup = {
+    id: `pickup-${uuidv4().substring(0, 8)}`,
+    cafeId,
+    cafeName: cafe.name,
+    cafeAddress: cafe.address,
+    cafePhone: cafe.phone,
+    buyerName,
+    buyerPhone,
+    quantityKg: qty,
+    totalPrice: parseFloat(totalPrice || 0),
+    pickupDate: pickupDate || new Date().toISOString(),
+    notes: notes || '',
+    status: 'pending', // pending | accepted | completed | cancelled
+    createdAt: new Date().toISOString()
+  };
 
-    if (cafeErr) throw cafeErr;
-    if (!cafeRows || cafeRows.length === 0) {
-      return res.status(404).json({ error: 'Cafe tidak ditemukan' });
-    }
-    const cafe = cafeRows[0];
+  // Deduct stock from cafe
+  cafe.availableStockKg = Math.max(0, cafe.availableStockKg - qty);
 
-    // 2. Insert Pickup Request
-    const pickupId = `pickup-${uuidv4().substring(0, 8)}`;
-    const newPickup = {
-      id: pickupId,
-      cafe_id: cafeId,
-      buyer_name: buyerName,
-      buyer_phone: buyerPhone,
-      quantity_kg: qty,
-      total_price: parseFloat(totalPrice || 0),
-      pickup_date: pickupDate || new Date().toISOString(),
-      notes: notes || '',
-      status: 'pending'
-    };
-
-    const { data: pickupRows, error: pickupErr } = await supabase
-      .from('pickup_requests')
-      .insert([newPickup])
-      .select();
-
-    if (pickupErr) throw pickupErr;
-
-    // 3. Deduct Stock
-    const newStock = Math.max(0, parseFloat(cafe.available_stock_kg) - qty);
-    await supabase
-      .from('cafes')
-      .update({ available_stock_kg: newStock, updated_at: new Date().toISOString() })
-      .eq('id', cafeId);
-
-    const p = pickupRows[0];
-    res.status(201).json({
-      id: p.id,
-      cafeId: p.cafe_id,
-      cafeName: cafe.name,
-      cafeAddress: cafe.address,
-      cafePhone: cafe.phone,
-      buyerName: p.buyer_name,
-      buyerPhone: p.buyer_phone,
-      quantityKg: parseFloat(p.quantity_kg),
-      totalPrice: parseFloat(p.total_price),
-      pickupDate: p.pickup_date,
-      notes: p.notes,
-      status: p.status,
-      createdAt: p.created_at
-    });
-  } catch (err) {
-    console.error('Error creating pickup:', err);
-    res.status(500).json({ error: 'Gagal membuat permintaan penjemputan' });
-  }
+  pickups.unshift(newPickup);
+  res.status(201).json(newPickup);
 });
 
 // 6. Get Pickup Requests
-app.get('/api/pickups', async (req, res) => {
-  try {
-    const { cafeId } = req.query;
-    let query = supabase
-      .from('pickup_requests')
-      .select('*, cafes(name, address, phone)');
-
-    if (cafeId) {
-      query = query.eq('cafe_id', cafeId);
-    }
-
-    const { data: rows, error } = await query.order('created_at', { ascending: false });
-    if (error) throw error;
-
-    const results = (rows || []).map(p => ({
-      id: p.id,
-      cafeId: p.cafe_id,
-      cafeName: p.cafes?.name || '',
-      cafeAddress: p.cafes?.address || '',
-      cafePhone: p.cafes?.phone || '',
-      buyerName: p.buyer_name,
-      buyerPhone: p.buyer_phone,
-      quantityKg: parseFloat(p.quantity_kg),
-      totalPrice: parseFloat(p.total_price),
-      pickupDate: p.pickup_date,
-      notes: p.notes,
-      status: p.status,
-      createdAt: p.created_at
-    }));
-
-    res.json(results);
-  } catch (err) {
-    console.error('Error fetching pickups:', err);
-    res.status(500).json({ error: 'Gagal mengambil riwayat penjemputan' });
+app.get('/api/pickups', (req, res) => {
+  const { cafeId } = req.query;
+  if (cafeId) {
+    return res.json(pickups.filter(p => p.cafeId === cafeId));
   }
+  res.json(pickups);
 });
 
 // 7. Update Pickup Status
-app.put('/api/pickups/:id/status', async (req, res) => {
-  try {
-    const { status } = req.body;
-    const { id } = req.params;
+app.put('/api/pickups/:id/status', (req, res) => {
+  const { status } = req.body;
+  const pickup = pickups.find(p => p.id === req.params.id);
 
-    const validStatuses = ['pending', 'accepted', 'completed', 'cancelled'];
-    if (!validStatuses.includes(status)) {
-      return res.status(400).json({ error: `Status tidak valid. Pilihan: ${validStatuses.join(', ')}` });
-    }
-
-    // Get current pickup
-    const { data: pickupRows, error: fetchErr } = await supabase
-      .from('pickup_requests')
-      .select('*')
-      .eq('id', id);
-
-    if (fetchErr) throw fetchErr;
-    if (!pickupRows || pickupRows.length === 0) {
-      return res.status(404).json({ error: 'Permintaan penjemputan tidak ditemukan' });
-    }
-    const oldPickup = pickupRows[0];
-
-    // Update status
-    const { data: updatedRows, error: updateErr } = await supabase
-      .from('pickup_requests')
-      .update({ status, updated_at: new Date().toISOString() })
-      .eq('id', id)
-      .select();
-
-    if (updateErr) throw updateErr;
-
-    // If status changed to completed, log eco impact
-    if (status === 'completed' && oldPickup.status !== 'completed') {
-      const impactId = `impact-${uuidv4().substring(0, 8)}`;
-      const kg = parseFloat(oldPickup.quantity_kg);
-      await supabase
-        .from('eco_impact_logs')
-        .insert([{
-          id: impactId,
-          pickup_id: id,
-          coffee_ground_kg: kg,
-          co2_saved_kg: kg * 0.4,
-          compost_produced_kg: kg * 0.6
-        }]);
-    }
-
-    const p = updatedRows[0];
-    res.json({
-      id: p.id,
-      cafeId: p.cafe_id,
-      status: p.status,
-      updatedAt: p.updated_at
-    });
-  } catch (err) {
-    console.error('Error updating pickup status:', err);
-    res.status(500).json({ error: 'Gagal memperbarui status penjemputan' });
+  if (!pickup) {
+    return res.status(404).json({ error: 'Permintaan penjemputan tidak ditemukan' });
   }
+
+  const validStatuses = ['pending', 'accepted', 'completed', 'cancelled'];
+  if (!validStatuses.includes(status)) {
+    return res.status(400).json({ error: `Status tidak valid. Pilihan: ${validStatuses.join(', ')}` });
+  }
+
+  pickup.status = status;
+  res.json(pickup);
 });
 
 // 8. Eco Impact Metrics
-app.get('/api/impact', async (req, res) => {
-  try {
-    const { data: impactRows, error: impactErr } = await supabase
-      .from('eco_impact_logs')
-      .select('coffee_ground_kg, co2_saved_kg, compost_produced_kg');
+app.get('/api/impact', (req, res) => {
+  const completed = pickups.filter(p => p.status === 'completed');
+  const totalKgRecycled = completed.reduce((sum, p) => sum + p.quantityKg, 0);
+  const co2SavedKg = parseFloat((totalKgRecycled * 0.4).toFixed(2));
+  const compostProducedKg = parseFloat((totalKgRecycled * 0.6).toFixed(2));
 
-    if (impactErr) throw impactErr;
-
-    const { count: cafesCount, error: cafeErr } = await supabase
-      .from('cafes')
-      .select('*', { count: 'exact', head: true });
-
-    if (cafeErr) throw cafeErr;
-
-    let totalKgRecycled = 0;
-    let co2SavedKg = 0;
-    let compostProducedKg = 0;
-
-    (impactRows || []).forEach(log => {
-      totalKgRecycled += parseFloat(log.coffee_ground_kg || 0);
-      co2SavedKg += parseFloat(log.co2_saved_kg || 0);
-      compostProducedKg += parseFloat(log.compost_produced_kg || 0);
-    });
-
-    res.json({
-      totalKgRecycled: parseFloat(totalKgRecycled.toFixed(2)),
-      co2SavedKg: parseFloat(co2SavedKg.toFixed(2)),
-      compostProducedKg: parseFloat(compostProducedKg.toFixed(2)),
-      totalPickupsCount: (impactRows || []).length,
-      activePartnersCount: cafesCount || 0
-    });
-  } catch (err) {
-    console.error('Error fetching impact metrics:', err);
-    res.status(500).json({ error: 'Gagal mengambil data dampak lingkungan' });
-  }
+  res.json({
+    totalKgRecycled,
+    co2SavedKg,
+    compostProducedKg,
+    totalPickupsCount: completed.length,
+    activePartnersCount: cafes.length
+  });
 });
 
 // Start Server
 app.listen(PORT, () => {
-  console.log(`☕ PurnaSeduh API server (Supabase) running on port ${PORT}`);
+  console.log(`☕ PurnaSeduh API server running on port ${PORT}`);
   console.log(`📡 Health check: http://localhost:${PORT}/api/health`);
-  console.log(`📍 Nearby cafes endpoint: http://localhost:${PORT}/api/cafes?lat=-6.175&lng=106.827&radius=5`);
+  await checkAndSeedDatabase();
 });

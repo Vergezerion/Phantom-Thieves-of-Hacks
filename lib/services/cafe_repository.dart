@@ -5,6 +5,7 @@ import '../core/constants/app_constants.dart';
 import '../models/cafe_model.dart';
 import '../models/pickup_request_model.dart';
 import '../models/pickup_subscription_model.dart';
+import 'api_service.dart';
 import 'mock_data_service.dart';
 
 class CafeRepository {
@@ -33,7 +34,11 @@ class CafeRepository {
       final subscriptionsJson = prefs.getString(_subscriptionsKey);
       final favoritesJson = prefs.getString(_favoritesKey);
 
-      if (cafesJson != null) {
+      final remoteCafes = await ApiService.fetchAllCafes();
+      if (remoteCafes != null && remoteCafes.isNotEmpty) {
+        _cafes = remoteCafes;
+        await _saveCafesToPrefs();
+      } else if (cafesJson != null) {
         final List<dynamic> decoded = jsonDecode(cafesJson);
         _cafes = decoded.map((e) => CafeModel.fromJson(e)).toList();
       } else {
@@ -41,7 +46,11 @@ class CafeRepository {
         await _saveCafesToPrefs();
       }
 
-      if (pickupsJson != null) {
+      final remotePickups = await ApiService.fetchAllPickups();
+      if (remotePickups != null) {
+        _pickups = remotePickups;
+        await _savePickupsToPrefs();
+      } else if (pickupsJson != null) {
         final List<dynamic> decoded = jsonDecode(pickupsJson);
         _pickups = decoded.map((e) => PickupRequestModel.fromJson(e)).toList();
       } else {
@@ -142,6 +151,7 @@ class CafeRepository {
     }
     _favoritesByUser[key] = list;
     await _saveFavoritesToPrefs();
+    await ApiService.toggleFavorite(userId: key, cafeId: cafeId);
     return nowFavorite;
   }
 
@@ -161,6 +171,7 @@ class CafeRepository {
   Future<void> addCafe(CafeModel cafe) async {
     _cafes.insert(0, cafe);
     await _saveCafesToPrefs();
+    await ApiService.createCafe(cafe);
   }
 
   Future<void> updateCafe(CafeModel updatedCafe) async {
@@ -168,6 +179,7 @@ class CafeRepository {
     if (index != -1) {
       _cafes[index] = updatedCafe;
       await _saveCafesToPrefs();
+      await ApiService.updateCafe(updatedCafe);
     }
   }
 
@@ -192,6 +204,12 @@ class CafeRepository {
         updatedAt: DateTime.now(),
       );
       await _saveCafesToPrefs();
+      await ApiService.updateCafeStock(
+        cafeId: cafeId,
+        newStockKg: newStockKg,
+        condition: condition,
+        pricePerKg: pricePerKg,
+      );
     }
   }
 
@@ -213,6 +231,7 @@ class CafeRepository {
       await updateCafe(cafe.copyWith(availableStockKg: newStock));
     }
     await _savePickupsToPrefs();
+    await ApiService.createPickupRequest(request);
   }
 
   Future<void> updatePickupStatus(String requestId, PickupStatus status) async {
@@ -220,6 +239,7 @@ class CafeRepository {
     if (index != -1) {
       _pickups[index] = _pickups[index].copyWith(status: status);
       await _savePickupsToPrefs();
+      await ApiService.updatePickupStatus(requestId, status);
     }
   }
 
@@ -244,6 +264,7 @@ class CafeRepository {
 
     _pickups[index] = request.copyWith(status: PickupStatus.cancelled);
     await _savePickupsToPrefs();
+    await ApiService.updatePickupStatus(requestId, PickupStatus.cancelled);
   }
 
   Future<void> adjustPickupWeight(String requestId, double actualWeightKg) async {
