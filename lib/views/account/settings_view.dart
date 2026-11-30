@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cafe_provider.dart';
+import '../../providers/location_provider.dart';
 import '../auth/auth_shell.dart';
 import '../common/purna_ui_components.dart';
 import 'edit_profile_view.dart';
@@ -18,9 +19,6 @@ class SettingsView extends StatefulWidget {
 }
 
 class _SettingsViewState extends State<SettingsView> {
-  bool _notifPickup = true;
-  bool _dailyStockReminder = true;
-
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
@@ -137,8 +135,10 @@ class _SettingsViewState extends State<SettingsView> {
                         subtitle: isCafeOwner
                             ? 'Kabar permintaan dari pemupuk'
                             : 'Kabar konfirmasi dan pengingat jadwal',
-                        value: _notifPickup,
-                        onChanged: (v) => setState(() => _notifPickup = v),
+                        value: auth.currentUser.notifPickup,
+                        onChanged: (v) {
+                          auth.updatePreferences(notifPickup: v);
+                        },
                       ),
                       if (isCafeOwner) ...[
                         Padding(
@@ -151,9 +151,10 @@ class _SettingsViewState extends State<SettingsView> {
                         _SettingsToggleRow(
                           title: 'Pengingat stok harian',
                           subtitle: 'Ingatkan untuk memperbarui ketersediaan',
-                          value: _dailyStockReminder,
-                          onChanged: (v) =>
-                              setState(() => _dailyStockReminder = v),
+                          value: auth.currentUser.dailyStockReminder,
+                          onChanged: (v) {
+                            auth.updatePreferences(dailyStockReminder: v);
+                          },
                         ),
                       ],
                     ],
@@ -172,10 +173,32 @@ class _SettingsViewState extends State<SettingsView> {
                 ),
                 const SizedBox(height: 10),
 
-                const AuthInfoBox(
-                  title: 'Saat aplikasi digunakan',
-                  subtitle:
-                      'Izin GPS dikelola melalui pengaturan perangkat.',
+                GestureDetector(
+                  onTap: () async {
+                    final active = await context
+                        .read<LocationProvider>()
+                        .refreshGpsLocation();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: AppTheme.textPrimary,
+                        content: Text(
+                          active
+                              ? 'Akses lokasi GPS aktif dan diperbarui.'
+                              : 'Menggunakan lokasi default. Aktifkan izin GPS di perangkat jika diperlukan.',
+                          style: AppTheme.body(
+                            color: AppTheme.surfaceCard,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const AuthInfoBox(
+                    title: 'Saat aplikasi digunakan',
+                    subtitle:
+                        'Izin GPS dikelola melalui pengaturan perangkat.',
+                  ),
                 ),
 
                 const SizedBox(height: 24),

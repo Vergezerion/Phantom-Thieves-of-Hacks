@@ -96,6 +96,11 @@ class CafeProvider extends ChangeNotifier {
     return result;
   }
 
+  Future<void> syncFavoritesForUser(String userId) async {
+    await _repo.syncFavoritesForUser(userId);
+    notifyListeners();
+  }
+
   /// Get filtered & sorted cafes according to user's GPS location and radius
   List<CafeModel> getFilteredCafes({
     required LatLng userLocation,

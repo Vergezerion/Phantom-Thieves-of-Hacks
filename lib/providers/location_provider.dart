@@ -34,6 +34,11 @@ class LocationProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> refreshGpsLocation() async {
+    await initLocation();
+    return _isGpsActive;
+  }
+
   void setSearchRadius(double radiusKm) {
     if (_searchRadiusKm != radiusKm) {
       _searchRadiusKm = radiusKm;

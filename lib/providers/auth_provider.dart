@@ -205,6 +205,27 @@ class AuthProvider extends ChangeNotifier {
     return result;
   }
 
+  Future<void> updatePreferences({
+    bool? notifPickup,
+    bool? dailyStockReminder,
+  }) async {
+    _currentUser = _currentUser.copyWith(
+      notifPickup: notifPickup ?? _currentUser.notifPickup,
+      dailyStockReminder:
+          dailyStockReminder ?? _currentUser.dailyStockReminder,
+    );
+    notifyListeners();
+
+    final updated = await _authService.updatePreferences(
+      currentUser: _currentUser,
+      notifPickup: notifPickup,
+      dailyStockReminder: dailyStockReminder,
+      token: _authToken,
+    );
+    _currentUser = updated;
+    notifyListeners();
+  }
+
   void switchRole(UserRole newRole) {
     if (_currentUser.role != newRole) {
       final isCafe = newRole == UserRole.cafeOwner;
@@ -215,6 +236,7 @@ class AuthProvider extends ChangeNotifier {
         name: isCafe ? 'Raka Pratama' : 'Ayu Lestari',
         associatedCafeId: isCafe ? _activeCafeId : null,
       );
+      _authToken = 'local-jwt-${_currentUser.id}';
       notifyListeners();
     }
   }
